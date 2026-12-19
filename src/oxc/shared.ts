@@ -1,5 +1,5 @@
-import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 /**
  * Check if a package is listed in the dependencies of the project
@@ -33,7 +33,6 @@ export const IGNORE_PATTERNS = [
   '**/output/**',
   '**/coverage/**',
   '**/temp/**',
-  '**/fixtures/**',
   '**/.adonisjs/**',
   '**/.next/**',
   '**/.vercel/**',

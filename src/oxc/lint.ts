@@ -1,5 +1,5 @@
-import { defineConfig } from 'oxlint'
 import { fileURLToPath } from 'node:url'
+import { defineConfig } from 'oxlint'
 import type { OxlintConfig } from 'oxlint'
 
 import { hasPackage, IGNORE_PATTERNS } from './shared.ts'
@@ -13,22 +13,26 @@ export interface VerfulOxlintConfig {
   adonisjs?: boolean
 
   /**
-   * Enable the anti-slop rules
+   * Enable the anti-slop rules. `'type-escapes'` enables the eleven rules
+   * that refuse type escapes (assertions, widening, `unknown`), `true`
+   * enables all of them
    *
    * @see https://github.com/dmmulroy/anti-slop
-   * @default false
+   * @default 'type-escapes'
    */
-  antiSlop?: boolean
+  antiSlop?: boolean | 'type-escapes'
 
   /**
-   * Enable import sorting via eslint-plugin-perfectionist
+   * Report prose comments with `landmines/no-comments`. Single-line
+   * `// WARNING:` and `// SAFETY:` comments and tool directives are allowed
    *
+   * @see https://www.npmjs.com/package/@interfere/landmines
    * @default true
    */
-  perfectionist?: boolean
+  noComments?: boolean
 
   /**
-   * Enable React lint rules
+   * Enable React, React hooks and JSX accessibility rules
    *
    * Enabled by default if `react` is detected in dependencies
    */
@@ -37,8 +41,9 @@ export interface VerfulOxlintConfig {
   /**
    * Enable type aware rules. Requires `oxlint-tsgolint` to be installed.
    *
+   * Enabled by default if `oxlint-tsgolint` is detected in dependencies
+   *
    * @see https://oxc.rs/docs/guide/usage/linter/type-aware.html
-   * @default false
    */
   typeAware?: boolean
 }
@@ -51,11 +56,29 @@ function resolvePlugin(name: string) {
   return fileURLToPath(import.meta.resolve(name))
 }
 
+/**
+ * Resolve a plugin shipped by this package. Points at the `.ts` sources when
+ * running from `src` and at the built `.mjs` files when running from `dist`
+ */
+function resolveLocalPlugin(path: string) {
+  const extension = import.meta.url.endsWith('.ts') ? '.ts' : '.mjs'
+  return fileURLToPath(new URL(`${path}${extension}`, import.meta.url))
+}
+
 function javascriptPreset() {
   return defineConfig({
     rules: {
       'prefer-const': 'error',
-      'no-unused-vars': 'warn',
+      // An options object replaces oxlint's default `^_` ignore patterns, so they are restated
+      'no-unused-vars': [
+        'error',
+        {
+          ignoreRestSiblings: true,
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          caughtErrorsIgnorePattern: '^_',
+        },
+      ],
       'no-constant-condition': 'warn',
       'no-debugger': 'error',
       'no-cond-assign': ['error', 'always'],
@@ -100,6 +123,10 @@ function javascriptPreset() {
           },
         },
       ],
+      // Drain, polling and retry loops await in sequence on purpose; AdonisJS controllers turn it back on
+      'no-await-in-loop': 'off',
+      // Shadowing a callback parameter, such as Lucid's nested `(query) => query.where(...)`, is idiomatic
+      'no-shadow': 'off',
     },
   })
 }
@@ -113,6 +140,8 @@ function importsPreset() {
       'import/no-named-default': 'error',
       'import/no-self-import': 'error',
       'import/newline-after-import': 'error',
+      // Side-effect imports are how AdonisJS preloads files and how Vite loads stylesheets
+      'import/no-unassigned-import': 'off',
     },
   })
 }
@@ -149,8 +178,6 @@ function unicornPreset() {
   return defineConfig({
     rules: {
       'unicorn/filename-case': ['error', { case: 'snakeCase' }],
-      'unicorn/no-null': 'off',
-      'unicorn/no-array-reduce': 'off',
     },
   })
 }
@@ -165,20 +192,10 @@ function typescriptPreset() {
       'no-use-before-define': ['error', { functions: false, classes: false, variables: true }],
       'typescript/ban-ts-comment': ['error', { 'ts-ignore': 'allow-with-description' }],
       'typescript/prefer-ts-expect-error': 'error',
-      'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       'no-redeclare': 'error',
       'no-dupe-class-members': 'error',
       'no-loss-of-precision': 'error',
-      'typescript/consistent-type-definitions': 'off',
-      'typescript/consistent-indexed-object-style': 'off',
-      'typescript/explicit-function-return-type': 'off',
-      'typescript/no-explicit-any': 'off',
-      'typescript/parameter-properties': 'off',
-      'typescript/no-empty-interface': 'off',
-      'typescript/no-empty-function': 'off',
-      'typescript/no-non-null-assertion': 'off',
-      'typescript/explicit-module-boundary-types': 'off',
-      'typescript/no-namespace': 'off',
+      // AdonisJS links its generated type declarations with `/// <reference path>` lines
       'typescript/triple-slash-reference': 'off',
     },
     overrides: [
@@ -186,12 +203,16 @@ function typescriptPreset() {
         files: ['**/*.{ts,mts,cts,tsx}'],
         rules: {
           'typescript/explicit-member-accessibility': ['error', { accessibility: 'no-public' }],
+          // Under `verbatimModuleSyntax`, `import { type X } from 'm'` keeps a bare `import 'm'` in the output
+          'typescript/no-import-type-side-effects': 'error',
         },
       },
       {
         files: ['**/*.{test,spec}.{ts,tsx}'],
         rules: {
+          // Specs may silence the compiler to feed invalid input to the code under test
           'typescript/ban-ts-comment': 'off',
+          // Specs may silence the compiler to feed invalid input to the code under test
           'typescript/prefer-ts-expect-error': 'off',
         },
       },
@@ -217,6 +238,8 @@ function typeAwarePreset() {
       'typescript/restrict-plus-operands': 'error',
       'typescript/restrict-template-expressions': 'error',
       'typescript/unbound-method': 'error',
+      // Reports every narrowing assertion; the anti-slop type-escape rules accept one with a `// SAFETY:` line
+      'typescript/no-unsafe-type-assertion': 'off',
     },
   })
 }
@@ -225,45 +248,62 @@ function reactPreset() {
   return defineConfig({
     rules: {
       'react/rules-of-hooks': 'error',
-      'react/exhaustive-deps': 'warn',
+      'react/exhaustive-deps': 'error',
       'react/hook-use-state': 'error',
+      // The automatic JSX runtime does not need `React` in scope
       'react/react-in-jsx-scope': 'off',
+      // `role="alert"`, `role="status"` and `role="switch"` on a div or a button are deliberate
+      'jsx-a11y/prefer-tag-over-role': 'off',
+      // Focusing the first field of a sign-in form or a dialog is intended
+      'jsx-a11y/no-autofocus': 'off',
     },
   })
 }
 
-/**
- * Resolve a plugin shipped by this package. Points at the `.ts` sources when
- * running from `src` and at the built `.mjs` files when running from `dist`
- */
-function resolveLocalPlugin(path: string) {
-  const extension = import.meta.url.endsWith('.ts') ? '.ts' : '.mjs'
-  return fileURLToPath(new URL(`${path}${extension}`, import.meta.url))
-}
+/** The anti-slop rules that refuse type escapes: assertions, widening and `unknown` */
+const TYPE_ESCAPE_RULES = [
+  'no-chained-type-assertions',
+  'no-widen-then-assert',
+  'require-safety-comment-for-type-assertion',
+  'no-known-value-widening',
+  'no-unknown-parameters',
+  'no-unknown-returns',
+  'no-unknown-type-aliases',
+  'no-unsafe-dictionary-type',
+  'no-object-parameters',
+  'no-reflect-get',
+  'no-reflect-apply',
+]
 
-function antiSlopPreset() {
+/** The other anti-slop rules, enabled by `antiSlop: true` */
+const OTHER_ANTI_SLOP_RULES = [
+  'no-array-filter-map',
+  'no-reduce-accumulator-copy',
+  'no-conditional-empty-object-spread',
+  'no-module-mocking',
+  'no-runtime-typeof',
+  'no-shape-in-symbol-names',
+  'require-readable-spacing',
+]
+
+function antiSlopPreset(scope: true | 'type-escapes') {
+  const rules =
+    scope === true ? [...TYPE_ESCAPE_RULES, ...OTHER_ANTI_SLOP_RULES] : TYPE_ESCAPE_RULES
+
   return defineConfig({
     jsPlugins: [{ name: 'anti-slop', specifier: resolveLocalPlugin('./anti-slop/index') }],
     rules: {
-      'oxc/no-accumulating-spread': 'error',
-      'anti-slop/no-array-filter-map': 'error',
-      'anti-slop/no-reduce-accumulator-copy': 'error',
-      'anti-slop/no-chained-type-assertions': 'error',
-      'anti-slop/no-conditional-empty-object-spread': 'error',
-      'anti-slop/no-known-value-widening': 'error',
-      'anti-slop/no-module-mocking': 'error',
-      'anti-slop/no-object-parameters': 'error',
-      'anti-slop/no-reflect-apply': 'error',
-      'anti-slop/no-reflect-get': 'error',
-      'anti-slop/no-runtime-typeof': 'error',
-      'anti-slop/no-shape-in-symbol-names': 'error',
-      'anti-slop/no-unknown-parameters': 'error',
-      'anti-slop/no-unknown-returns': 'error',
-      'anti-slop/no-unknown-type-aliases': 'error',
-      'anti-slop/no-unsafe-dictionary-type': 'error',
-      'anti-slop/no-widen-then-assert': 'error',
-      'anti-slop/require-readable-spacing': 'error',
-      'anti-slop/require-safety-comment-for-type-assertion': 'error',
+      ...Object.fromEntries(rules.map((rule) => [`anti-slop/${rule}`, 'error'])),
+      ...(scope === true ? { 'oxc/no-accumulating-spread': 'error' } : {}),
+    },
+  })
+}
+
+function noCommentsPreset() {
+  return defineConfig({
+    jsPlugins: [{ name: 'landmines', specifier: resolvePlugin('@interfere/landmines') }],
+    rules: {
+      'landmines/no-comments': ['error', { publicApi: [], allow: ['WARNING', 'SAFETY'] }],
     },
   })
 }
@@ -349,37 +389,10 @@ function adonisjsPreset() {
   })
 }
 
-function perfectionistPreset() {
-  return defineConfig({
-    jsPlugins: [resolvePlugin('eslint-plugin-perfectionist')],
-    rules: {
-      'perfectionist/sort-imports': [
-        'error',
-        {
-          type: 'line-length',
-          order: 'asc',
-          internalPattern: ['^@/.*', '^#.*/.*'],
-          groups: [
-            // Import 'foo.js' or import 'foo.css'
-            ['side-effect', 'side-effect-style'],
-
-            // Packages and node
-            ['builtin', 'external'],
-
-            // Others
-            ['internal', 'subpath', 'parent', 'sibling', 'index', 'style', 'unknown'],
-          ],
-        },
-      ],
-      'perfectionist/sort-enums': ['error', { type: 'line-length', order: 'asc' }],
-    },
-  })
-}
-
 /**
- * Returns a root oxlint config. `ignorePatterns`, `plugins` and `options` are
- * not inherited through `extends`, so they are set at the root and merged with
- * the user config instead
+ * Returns a root oxlint config. `ignorePatterns`, `plugins`, `categories`
+ * and `options` are set at the root and merged with the user config, which
+ * takes precedence
  */
 export function verful(
   config: VerfulOxlintConfig = {},
@@ -387,10 +400,10 @@ export function verful(
 ): OxlintConfig {
   const {
     adonisjs = hasPackage('@adonisjs/core'),
-    antiSlop = false,
-    perfectionist = true,
+    antiSlop = 'type-escapes',
+    noComments = true,
     react = hasPackage('react'),
-    typeAware = false,
+    typeAware = hasPackage('oxlint-tsgolint'),
   } = config
 
   const plugins: NonNullable<OxlintConfig['plugins']> = [
@@ -403,32 +416,42 @@ export function verful(
     'node',
   ]
   if (react) {
-    plugins.push('react', 'react-perf')
+    // `react-perf` is not loaded: it reports every inline handler and object prop, which only costs a render under a memoised child
+    plugins.push('react', 'jsx-a11y')
   }
+
+  const extended: (OxlintConfig | false)[] = [
+    javascriptPreset(),
+    importsPreset(),
+    jsdocPreset(),
+    nodePreset(),
+    unicornPreset(),
+    typescriptPreset(),
+    typeAware && typeAwarePreset(),
+    react && reactPreset(),
+    adonisjs && adonisjsPreset(),
+    antiSlop !== false && antiSlopPreset(antiSlop),
+    noComments && noCommentsPreset(),
+  ]
 
   return defineConfig({
     ...userConfig,
-    ignorePatterns: [
-      ...IGNORE_PATTERNS,
-      // Generated by the AdonisJS assembler
-      ...(adonisjs ? ['.adonisjs/**'] : []),
-      ...(userConfig.ignorePatterns ?? []),
-    ],
+    ignorePatterns: [...IGNORE_PATTERNS, ...(userConfig.ignorePatterns ?? [])],
     plugins: [...new Set([...plugins, ...(userConfig.plugins ?? [])])],
-    options: { ...(typeAware ? { typeAware: true } : {}), ...userConfig.options },
+    categories: {
+      correctness: 'error',
+      suspicious: 'error',
+      perf: 'error',
+      ...userConfig.categories,
+    },
+    options: {
+      reportUnusedDisableDirectives: 'error',
+      ...(typeAware ? { typeAware: true } : {}),
+      ...userConfig.options,
+    },
     extends: [
-      javascriptPreset(),
-      importsPreset(),
-      jsdocPreset(),
-      nodePreset(),
-      unicornPreset(),
-      typescriptPreset(),
-      typeAware ? typeAwarePreset() : null,
-      react ? reactPreset() : null,
-      adonisjs ? adonisjsPreset() : null,
-      antiSlop ? antiSlopPreset() : null,
-      perfectionist ? perfectionistPreset() : null,
+      ...extended.filter((preset): preset is OxlintConfig => preset !== false),
       ...(userConfig.extends ?? []),
-    ].filter(Boolean) as OxlintConfig[],
+    ],
   })
 }

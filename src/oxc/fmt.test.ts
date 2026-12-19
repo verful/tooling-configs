@@ -1,11 +1,11 @@
-import { join } from 'node:path'
-import { test } from 'node:test'
-import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
-import { fileURLToPath } from 'node:url'
-import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 import {
   verful,
