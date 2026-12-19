@@ -8,8 +8,14 @@
     "oxlint",
     "tsconfig"
   ],
+  "homepage": "https://github.com/verful/tooling-configs#readme",
+  "bugs": "https://github.com/verful/tooling-configs/issues",
   "license": "MIT",
   "author": "Arthur Emanuel <arthur-er@pm.me>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/verful/tooling-configs.git"
+  },
   "files": [
     "dist"
   ],
@@ -25,6 +31,7 @@
   },
   "publishConfig": {
     "access": "public",
+    "provenance": true,
     "tag": "latest"
   },
   "scripts": {
@@ -34,7 +41,6 @@
     "build": "tsdown",
     "typecheck": "tsc --noEmit",
     "checks": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
-    "release": "pnpm build && release-it",
     "test": "node --test \"src/**/*.test.ts\"",
     "prepare": "lefthook install"
   },
@@ -47,12 +53,14 @@
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/types": "^21.3.0",
-    "@semantic-release/git": "^10.0.1",
+    "@semantic-release/changelog": "^8.0.0",
+    "@semantic-release/git": "^12.0.0",
     "@types/node": "^24.19.1",
+    "conventional-changelog-conventionalcommits": "^10.4.1",
     "lefthook": "^2.3.3",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
-    "semantic-release": "^24.0.0",
+    "semantic-release": "^26.0.3",
     "tsdown": "^0.23.0",
     "typescript": "^5.9.3"
   },
@@ -77,15 +85,27 @@
       "main"
     ],
     "plugins": [
-      "@semantic-release/commit-analyzer",
-      "@semantic-release/release-notes-generator",
+      [
+        "@semantic-release/commit-analyzer",
+        {
+          "preset": "conventionalcommits"
+        }
+      ],
+      [
+        "@semantic-release/release-notes-generator",
+        {
+          "preset": "conventionalcommits"
+        }
+      ],
+      "@semantic-release/changelog",
       "@semantic-release/npm",
       "@semantic-release/github",
       [
         "@semantic-release/git",
         {
           "assets": [
-            "package.json"
+            "package.json",
+            "CHANGELOG.md"
           ],
           "message": "chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"
         }
