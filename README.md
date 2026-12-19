@@ -7,6 +7,7 @@
 - Shared presets for [OXC](https://oxc.rs/) tools ([oxlint](https://oxc.rs/docs/guide/usage/linter) + [oxfmt](https://oxc.rs/docs/guide/usage/formatter))
 - Designed to work with React, Typescript, JSX, Node, AdonisJS out of the box
 - Sorts imports, `package.json` keys and Tailwind CSS classes when formatting
+- Shared [commitlint](https://commitlint.js.org/) config: Conventional Commits, one line in the app
 - Optional [anti-slop](https://github.com/dmmulroy/anti-slop) rules
 - Super easy to use ( one line of code )
 - TypeScript configuration presets
@@ -141,6 +142,57 @@ export default verful({
 ```
 
 The preset's ignore patterns match at any depth, so `apps/web/.flow` and `apps/web/database/schema.ts` are already ignored.
+
+### commitlint
+
+```ts
+// commitlint.config.ts
+export { default } from '@verful/tooling-configs/commitlint'
+```
+
+The config is [`@commitlint/config-conventional`](https://github.com/conventional-changelog/commitlint/tree/master/%40commitlint/config-conventional) as it ships, with no rule of its own. The app needs only `@commitlint/cli` 21.3.0 or later and this package:
+
+```bash
+pnpm add -D @commitlint/cli @verful/tooling-configs
+```
+
+This package depends on `@commitlint/config-conventional` at an exact version and hands it to commitlint by absolute path, so the preset and its parser resolve from this package although pnpm does not hoist them into the app. A new version of this package is how the rules change.
+
+To add or change a rule, extend the config instead:
+
+```ts
+export default {
+  extends: ['@verful/tooling-configs/commitlint'],
+  rules: { 'scope-empty': [2, 'never'] },
+}
+```
+
+Check messages when committing, with [lefthook](https://lefthook.dev/):
+
+```yaml
+# lefthook.yml
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: pnpm exec commitlint --edit {1}
+```
+
+A hook can be skipped, so check the pull request's commits in CI too. commitlint ignores merge commits such as `Merge pull request ...` by default:
+
+```yaml
+# .github/workflows/checks.yml
+steps:
+  - uses: actions/checkout@v5
+    with:
+      fetch-depth: 0 # the pull request's commits
+  # ... install
+  - name: Lint commit messages
+    if: github.event_name == 'pull_request'
+    run: >-
+      pnpm exec commitlint
+      --from ${{ github.event.pull_request.base.sha }}
+      --to ${{ github.event.pull_request.head.sha }}
+```
 
 ### Add script for package.json
 
