@@ -1,46 +1,45 @@
 name: Release
+
 on:
   push:
-    branches: ['main']
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
     name: Release
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # Push the release commit and tag
+      issues: write # Comment on released issues
+      pull-requests: write # Comment on released pull requests
+      id-token: write # npm trusted publishing and provenance
     steps:
-      - uses: actions/checkout@v3
-
-      - name: Use Node.js
-        uses: actions/setup-node@v3
+      - uses: actions/checkout@v7
         with:
-          node-version: 22
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v2
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
-          version: 9
-          run_install: false
-
-      - name: Get pnpm store directory
-        shell: bash
-        run: |
-          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-
-      - uses: actions/cache@v3
-        name: Setup pnpm cache
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-
-      - name: Install dependencies
-        run: pnpm install
-
-      - name: Build
-        run: pnpm build
-
+          # semantic-release 26 requires Node.js >= 26.13
+          node-version: 26
+          # No dependency cache: this job can push to main and publish to
+          # npm, so it must not restore a cache another run could poison.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm checks
+      - run: pnpm build
+      # Publishes through npm trusted publishing (OIDC): npmjs.com trusts
+      # this repository and this workflow file by name, so there is no npm
+      # token. Renaming the file means updating the trusted publisher there.
       - name: Semantic Release
-        run: pnpm semantic-release
+        run: pnpm exec semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
