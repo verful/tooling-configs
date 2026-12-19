@@ -1,11 +1,11 @@
-import { test } from 'node:test'
-import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
-import { fileURLToPath } from 'node:url'
-import { createRequire } from 'node:module'
-import { isAbsolute, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { isAbsolute, join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 import config from './index.ts'
 

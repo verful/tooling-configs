@@ -1,5 +1,5 @@
-import { fileURLToPath } from 'node:url'
 import type { UserConfig } from '@commitlint/types'
+import { fileURLToPath } from 'node:url'
 
 /**
  * `@commitlint/config-conventional` as it ships. commitlint resolves `extends`

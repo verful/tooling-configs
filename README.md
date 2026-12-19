@@ -8,7 +8,9 @@
 - Designed to work with React, Typescript, JSX, Node, AdonisJS out of the box
 - Sorts imports, `package.json` keys and Tailwind CSS classes when formatting
 - Shared [commitlint](https://commitlint.js.org/) config: Conventional Commits, one line in the app
-- Optional [anti-slop](https://github.com/dmmulroy/anti-slop) rules
+- Strict by default: correctness, suspicious and perf rules are errors, and unused disable directives fail the run
+- [anti-slop](https://github.com/dmmulroy/anti-slop) type-escape rules and a no-comments rule
+- AdonisJS boundary rules for both a single app and a monorepo
 - Super easy to use ( one line of code )
 - TypeScript configuration presets
 
@@ -27,6 +29,8 @@ pnpm add -D oxlint oxfmt @verful/tooling-configs
 
 ### oxlint
 
+Requires oxlint 1.78.0 or later; the test suite runs against 1.78.0 and 1.98.0.
+
 ```ts
 // oxlint.config.ts
 import { verful } from '@verful/tooling-configs/oxc/lint'
@@ -36,35 +40,63 @@ export default verful({
 })
 ```
 
-> `verful()` returns a root config, so don't put it in another config's `extends`: oxlint doesn't inherit `ignorePatterns` and `plugins` through `extends`.
+> `verful()` returns a root config, so don't put it in another config's `extends`: oxlint doesn't inherit `ignorePatterns`, `plugins` and `options` through `extends`.
+
+By default the preset:
+
+- reports every rule of the `correctness`, `suspicious` and `perf` categories as an error
+- reports an unused `oxlint-disable` directive as an error (`options.reportUnusedDisableDirectives`), so a disable that is no longer needed fails the run
+- enables the [type-escape rules](#anti-slop) and [`landmines/no-comments`](#no-comments)
+- enables [type aware rules](https://oxc.rs/docs/guide/usage/linter/type-aware.html) when `oxlint-tsgolint` is installed, and the [AdonisJS](#adonisjs) and React rules when their packages are dependencies
+
+Every rule the preset turns off has its reason beside it in [`src/oxc/lint.ts`](src/oxc/lint.ts). [Adopting 2.x in an AdonisJS app](docs/adopting.md) lists what the preset carries, what stays in the app, and what adopting it costs. Imports are sorted by the formatter (oxfmt's `sortImports`), not by the linter.
 
 Options:
 
-| Option          | Type      | Default                             | Description                                                                                                   |
-| --------------- | --------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `adonisjs`      | `boolean` | `true` if `@adonisjs/core` is a dep | Enable AdonisJS-specific rules                                                                                |
-| `antiSlop`      | `boolean` | `false`                             | Enable the [anti-slop](#anti-slop) rules                                                                      |
-| `react`         | `boolean` | `true` if `react` is a dep          | Enable React and React hooks rules                                                                            |
-| `perfectionist` | `boolean` | `true`                              | Enable import and enum sorting via perfectionist                                                              |
-| `typeAware`     | `boolean` | `false`                             | Enable [type aware rules](https://oxc.rs/docs/guide/usage/linter/type-aware.html). Requires `oxlint-tsgolint` |
+| Option       | Type                           | Default                              | Description                                                                                                                                                                                                           |
+| ------------ | ------------------------------ | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `adonisjs`   | `boolean \| { root?: string }` | `true` if `@adonisjs/core` is a dep  | Enable the [AdonisJS](#adonisjs) rules. `root` is the app's folder in a monorepo                                                                                                                                      |
+| `antiSlop`   | `boolean \| 'type-escapes'`    | `'type-escapes'`                     | Enable the [anti-slop](#anti-slop) rules: the eleven type-escape rules, all of them (`true`) or none (`false`)                                                                                                        |
+| `noComments` | `boolean`                      | `true`                               | Report prose comments with [`landmines/no-comments`](#no-comments)                                                                                                                                                    |
+| `react`      | `boolean`                      | `true` if `react` is a dep           | Enable React, React hooks and `jsx-a11y` rules                                                                                                                                                                        |
+| `typeAware`  | `boolean \| 'strict'`          | `true` if `oxlint-tsgolint` is a dep | Enable [type aware rules](https://oxc.rs/docs/guide/usage/linter/type-aware.html). Requires `oxlint-tsgolint`. `'strict'` adds the five `typescript/no-unsafe-*` rules, which report every use of a value typed `any` |
 
-Pass your own oxlint config as the second argument. Its `rules`, `overrides` and `extends` take precedence over the preset, and `ignorePatterns` and `plugins` are added to the preset's:
+#### Opting out
+
+Turn a part off with its option, and change anything else in your own oxlint config, passed as the second argument. Its `categories`, `options`, `rules`, `overrides` and `extends` take precedence over the preset, and `ignorePatterns` and `plugins` are added to the preset's:
 
 ```ts
 export default verful(
-  { typeAware: true },
+  { noComments: false },
   {
+    categories: { perf: 'warn' },
+    options: { reportUnusedDisableDirectives: 'warn' },
     ignorePatterns: ['generated/**'],
     rules: {
-      'no-unused-vars': 'off',
+      'no-nested-ternary': 'off',
     },
   }
 )
 ```
 
+For a single line, disable the rule in place and say why:
+
+```ts
+// oxlint-disable-next-line no-new -- the constructor registers the worker
+new Worker(new URL('./worker.ts', import.meta.url))
+```
+
+There are no exception lists: a disable sits on the line it excuses, and once it excuses nothing, `reportUnusedDisableDirectives` fails the run until it is removed.
+
 ### anti-slop
 
-`verful({ antiSlop: true })` enables the opinionated rules from [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop), which reject low-evidence TypeScript patterns such as `unknown` parameters, `typeof` narrowing, unjustified type assertions and adjacent `filter().map()` passes. See the [upstream rule list](https://github.com/dmmulroy/anti-slop#rules) for details. The rules are vendored in this package, and every rule can be turned off in your config's `rules` object.
+The rules from [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop) are vendored in this package. By default (`antiSlop: 'type-escapes'`) the eleven rules that refuse type escapes are on:
+
+`no-chained-type-assertions`, `no-widen-then-assert`, `require-safety-comment-for-type-assertion`, `no-known-value-widening`, `no-unknown-parameters`, `no-unknown-returns`, `no-unknown-type-aliases`, `no-unsafe-dictionary-type`, `no-object-parameters`, `no-reflect-get` and `no-reflect-apply`.
+
+No chained assertion (`x as unknown as T`), no widening a known value and asserting it back, no `unknown` in parameters, returns or type aliases, no `Record<string, unknown>`-style dictionaries, no `object` parameters, no `Reflect.get` or `Reflect.apply`. An assertion that is really needed carries a one-line `// SAFETY: <the invariant>` comment right above it; `as const` needs nothing.
+
+`antiSlop: true` also enables the other seven rules (`no-array-filter-map`, `no-reduce-accumulator-copy`, `no-conditional-empty-object-spread`, `no-module-mocking`, `no-runtime-typeof`, `no-shape-in-symbol-names`, `require-readable-spacing`) and `oxc/no-accumulating-spread`. See the [upstream rule list](https://github.com/dmmulroy/anti-slop#rules) for details. Rule names are `anti-slop/<rule>`.
 
 To use the plugins without the preset:
 
@@ -79,18 +111,60 @@ export default defineConfig({
 })
 ```
 
+### no-comments
+
+`landmines/no-comments` from [`@interfere/landmines`](https://www.npmjs.com/package/@interfere/landmines) reports prose comments, doc comments on exports included (`publicApi: []`). It keeps tool directives (lint and TypeScript directives, shebangs, `/* @__PURE__ */`), and single-line `// WARNING:` notes for a trap in something the repository does not own and `// SAFETY:` notes for a type assertion. What a comment explained belongs in names, the docs or the pull request. Turn it off with `noComments: false`.
+
 ### AdonisJS
 
-`verful({ adonisjs: true })` is on by default when `@adonisjs/core` is a dependency. Besides the official `@adonisjs/eslint-plugin` lazy-import rules, it enforces these boundaries by folder, so it works with both the default `app/` layout and a `src/` layout:
+`verful({ adonisjs: true })` is on by default when `@adonisjs/core` is a dependency. It loads the official `@adonisjs/eslint-plugin` lazy-import rules and enforces these conventions by folder:
 
-| Files               | Rule                                                                                                                                  |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `**/controllers/**` | No `@adonisjs/lucid/services/db` (no raw SQL or ad-hoc queries in controllers), no `await` inside loops (N+1 queries)                 |
-| `**/models/**`      | No `@adonisjs/mail`, `@adonisjs/queue`, `@adonisjs/transmit`, `@adonisjs/inertia` or `@adonisjs/core/http`: hooks only normalize data |
-| `inertia/**`        | No `#` subpath imports (backend code) and only type imports from `@adonisjs/core` and `@adonisjs/lucid`                               |
-| `inertia/**`        | `verful-adonisjs/prefer-link-route`: `<Link>` and `<Form>` take `route`, not a hard-coded `href` or `action`                          |
+| Files                                                                      | Rule                                                                                                                                                   |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| everywhere                                                                 | `baseline/snake-case-path`: every file and folder is snake_case (replaces `unicorn/filename-case`)                                                     |
+| `src/**`, `app/**`, `start/**`, `config/**`, `providers/**`, `commands/**` | No imports of test code: `#tests/*`, `@japa/*`, `@adonisjs/core/services/test_utils`                                                                   |
+| `**/controllers/**`                                                        | No `@adonisjs/lucid/services/db` (no raw SQL or ad-hoc queries in controllers), no `await` inside loops (N+1 queries), no test code                    |
+| `**/models/**`                                                             | No `@adonisjs/mail`, `@adonisjs/queue`, `@adonisjs/transmit`, `@adonisjs/inertia` or `@adonisjs/core/http`: hooks only normalize data; no test code    |
+| `inertia/**`                                                               | No `#` subpath imports (backend code), only type imports from `@adonisjs/core` and `@adonisjs/lucid`, no `fetch`                                       |
+| `inertia/**`                                                               | `Link` and `Form` come from `@adonisjs/inertia/react`, and `verful-adonisjs/prefer-link-route`: they take `route`, not a hard-coded `href` or `action` |
+| `inertia/**`                                                               | `baseline/format-in-lib`: dates and numbers are formatted in `inertia/lib/format.ts`, not with `Intl` or `toLocaleString` in place                     |
+| `inertia/pages/**/*.tsx`                                                   | `baseline/pages-compose`: a page holds no hooks and declares nothing but its default export                                                            |
+| `tests/**`                                                                 | No fixed sleeps (`node:timers/promises`, `setTimeout`)                                                                                                 |
+| `tests/**/*.spec.ts`                                                       | `baseline/no-test-database-reset`: `tests/bootstrap.ts` isolates the database, specs do not truncate or open global transactions                       |
+| `tests/browser/**`                                                         | `baseline/visit-by-route`: browser tests navigate with `visit(route(...))`, never `page.goto()`                                                        |
+| `tests/frontend/**`                                                        | No fixed sleeps, no `@japa/*` (Vitest specs) and no `#` imports                                                                                        |
 
-The generated `.adonisjs/` folder is ignored. To allow a known exception, turn the rule off for that file in your config's `overrides`.
+With type aware rules on, `typescript/no-floating-promises` accepts unawaited Lucid query builders, which are thenables. The generated `.adonisjs/` folder and Lucid's `database/schema.ts` are ignored.
+
+The folders work with both the default `app/` layout and a `src/` layout at the repository root. In a monorepo, keep `oxlint.config.ts` at the root and pass the app's folder; the preset is then on even when `@adonisjs/core` is not a root dependency, and files outside that folder get no folder rules (`baseline/snake-case-path` still applies everywhere):
+
+```ts
+export default verful({ adonisjs: { root: 'apps/web' } })
+```
+
+#### Adding your own restrictions
+
+For one file, a later override **replaces** an earlier override's options for the same rule; it does not merge them. Your overrides come after the preset's, so an override of yours that sets `no-restricted-imports` or `no-restricted-globals` replaces the preset's restrictions for every file it matches, narrower preset folders included. Restate the sets that apply with `restrict()`, which merges restriction sets into the three `no-restricted-*` rule entries (a rule with no entries is left out, so it never switches off a rule you set elsewhere; to drop a wider override's restriction in a narrower folder, set that rule to `'off'` there):
+
+```ts
+import { adonisjsRestrictions as sets, restrict, verful } from '@verful/tooling-configs/oxc/lint'
+
+export default verful(
+  {},
+  {
+    overrides: [
+      {
+        files: ['app/controllers/**/*.ts'],
+        rules: restrict(sets.testCode, sets.controller, {
+          paths: [{ name: 'axios', message: 'Call external APIs through a service.' }],
+        }),
+      },
+    ],
+  }
+)
+```
+
+The sets are `testCode`, `controller`, `model`, `frontend`, `fixedSleep` and `frontendSpec`; the table above shows which folders get which. The `baseline` and `verful-adonisjs` plugins are exported as `@verful/tooling-configs/oxc/baseline` and `@verful/tooling-configs/oxc/adonisjs` to use without the preset.
 
 ### oxfmt
 
