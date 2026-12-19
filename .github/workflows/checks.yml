@@ -9,6 +9,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The pull request's commits, for commitlint
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@v4
 
@@ -18,5 +21,12 @@ jobs:
           cache: pnpm
 
       - run: pnpm install
+
+      # The release version comes from commit types, and a hook can be skipped
+      - name: Lint commit messages
+        run: >-
+          pnpm exec commitlint
+          --from ${{ github.event.pull_request.base.sha }}
+          --to ${{ github.event.pull_request.head.sha }}
 
       - run: pnpm checks

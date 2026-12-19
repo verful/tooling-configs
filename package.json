@@ -19,7 +19,8 @@
     "./oxc/lint": "./dist/lint.mjs",
     "./oxc/fmt": "./dist/fmt.mjs",
     "./oxc/anti-slop": "./dist/anti-slop/index.mjs",
-    "./oxc/adonisjs": "./dist/adonisjs/index.mjs"
+    "./oxc/adonisjs": "./dist/adonisjs/index.mjs",
+    "./commitlint": "./dist/commitlint.mjs"
   },
   "publishConfig": {
     "access": "public",
@@ -33,27 +34,36 @@
     "typecheck": "tsc --noEmit",
     "checks": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
     "release": "pnpm build && release-it",
-    "test": "node --test \"src/oxc/**/*.test.ts\""
+    "test": "node --test \"src/**/*.test.ts\"",
+    "prepare": "lefthook install"
   },
   "dependencies": {
     "@adonisjs/eslint-plugin": "^2.2.2",
+    "@commitlint/config-conventional": "21.3.0",
     "@oxlint/plugins": "1.87.0",
     "eslint-plugin-perfectionist": "^5.12.1"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/types": "^21.3.0",
     "@semantic-release/git": "^10.0.1",
     "@types/node": "^24.19.1",
-    "oxfmt": "^0.72.0",
+    "lefthook": "^2.3.3",
+    "oxfmt": "^0.83.0",
     "oxlint": "^1.87.0",
     "semantic-release": "^24.0.0",
     "tsdown": "^0.23.0",
     "typescript": "^5.9.3"
   },
   "peerDependencies": {
-    "oxfmt": ">=0.40.0",
+    "@commitlint/cli": ">=21.3.0",
+    "oxfmt": ">=0.43.0",
     "oxlint": ">=1.55.0"
   },
   "peerDependenciesMeta": {
+    "@commitlint/cli": {
+      "optional": true
+    },
     "oxfmt": {
       "optional": true
     },

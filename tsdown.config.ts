@@ -6,6 +6,7 @@ export default defineConfig({
     './src/oxc/fmt.ts',
     './src/oxc/anti-slop/index.ts',
     './src/oxc/adonisjs/index.ts',
+    { commitlint: './src/commitlint/index.ts' },
   ],
   dts: true,
   clean: true,
