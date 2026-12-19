@@ -1,16 +1,30 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'oxlint'
-import type { OxlintConfig } from 'oxlint'
+import type { OxlintConfig, OxlintOverride } from 'oxlint'
 
+import { adonisjsRestrictions, restrict } from './restrict.ts'
 import { hasPackage, IGNORE_PATTERNS } from './shared.ts'
+
+export { adonisjsRestrictions, restrict } from './restrict.ts'
+export type {
+  RestrictedGlobal,
+  RestrictedPath,
+  RestrictedPattern,
+  RestrictedProperty,
+  Restriction,
+  RestrictionRules,
+} from './restrict.ts'
 
 export interface VerfulOxlintConfig {
   /**
-   * Enable AdonisJS lint rules
+   * Enable AdonisJS lint rules. Pass `{ root }` when the AdonisJS app is not
+   * at the root of the repository, such as `{ root: 'apps/web' }` in a
+   * monorepo: the folder rules are then scoped to that folder, and the
+   * preset is on even when `@adonisjs/core` is not a root dependency
    *
    * Enabled by default if `@adonisjs/core` is detected in dependencies
    */
-  adonisjs?: boolean
+  adonisjs?: boolean | { root?: string }
 
   /**
    * Enable the anti-slop rules. `'type-escapes'` enables the eleven rules
@@ -308,85 +322,112 @@ function noCommentsPreset() {
   })
 }
 
-function adonisjsPreset() {
+/** The Lucid query builders are thenables: building a query without awaiting it is not a bug */
+const LUCID_QUERY_BUILDERS = {
+  from: 'package' as const,
+  package: '@adonisjs/lucid',
+  name: [
+    'DatabaseQueryBuilderContract',
+    'InsertQueryBuilderContract',
+    'ModelQueryBuilderContract',
+    'RawQueryBuilderContract',
+  ],
+}
+
+/** The folders of an AdonisJS app that hold application code, as opposed to tests and the frontend */
+const APPLICATION_FOLDERS = ['src', 'app', 'start', 'config', 'providers', 'commands']
+
+/**
+ * Overrides run from the widest glob to the narrowest. For one file, a later
+ * override replaces an earlier one's options for the same rule instead of
+ * merging them, so a narrower override restates the restriction sets of the
+ * wider ones through `restrict()`
+ */
+function adonisjsPreset(root: string, typeAware: boolean) {
+  const at = (glob: string) => (root === '' ? glob : `${root}/${glob}`)
+  const sets = adonisjsRestrictions
+
+  const overrides: OxlintOverride[] = [
+    {
+      files: APPLICATION_FOLDERS.map((folder) => at(`${folder}/**/*.ts`)),
+      rules: restrict(sets.testCode),
+    },
+    {
+      files: [at('**/controllers/**/*.ts')],
+      rules: {
+        'no-await-in-loop': 'error',
+        ...restrict(sets.testCode, sets.controller),
+      },
+    },
+    {
+      files: [at('**/models/**/*.ts')],
+      rules: restrict(sets.testCode, sets.model),
+    },
+    {
+      files: [at('inertia/**/*.{ts,tsx}')],
+      rules: {
+        'verful-adonisjs/prefer-link-route': 'error',
+        'baseline/format-in-lib': 'error',
+        ...restrict(sets.frontend),
+      },
+    },
+    {
+      files: [at('inertia/lib/format.ts')],
+      rules: {
+        // The one module that formats dates and numbers
+        'baseline/format-in-lib': 'off',
+      },
+    },
+    {
+      files: [at('inertia/pages/**/*.tsx')],
+      rules: { 'baseline/pages-compose': 'error' },
+    },
+    {
+      files: [at('tests/**/*.{ts,tsx}')],
+      rules: restrict(sets.fixedSleep),
+    },
+    {
+      files: [at('tests/**/*.spec.ts')],
+      rules: { 'baseline/no-test-database-reset': 'error' },
+    },
+    {
+      files: [at('tests/browser/**/*.ts')],
+      rules: { 'baseline/visit-by-route': 'error' },
+    },
+    {
+      files: [at('tests/frontend/**/*.{ts,tsx}')],
+      rules: restrict(sets.fixedSleep, sets.frontendSpec),
+    },
+  ]
+
   return defineConfig({
     jsPlugins: [
       resolvePlugin('@adonisjs/eslint-plugin'),
       { name: 'verful-adonisjs', specifier: resolveLocalPlugin('./adonisjs/index') },
+      { name: 'baseline', specifier: resolveLocalPlugin('./baseline/index') },
     ],
     rules: {
       '@adonisjs/prefer-lazy-controller-import': 'error',
       '@adonisjs/prefer-lazy-listener-import': 'error',
+      'baseline/snake-case-path': 'error',
+      // `baseline/snake-case-path` checks folders too, so a file is not reported twice
+      'unicorn/filename-case': 'off',
+      ...(typeAware
+        ? {
+            'typescript/no-floating-promises': [
+              'error',
+              { allowForKnownSafePromises: [LUCID_QUERY_BUILDERS] },
+            ],
+          }
+        : {}),
     },
-    overrides: [
-      {
-        // Controllers parse input, call domain code and shape the response
-        files: ['**/controllers/**/*.ts'],
-        rules: {
-          'no-await-in-loop': 'error',
-          'no-restricted-imports': [
-            'error',
-            {
-              paths: [
-                {
-                  name: '@adonisjs/lucid/services/db',
-                  message:
-                    'Controllers must not build queries with the db service or raw SQL. Move the query into a model scope, relationship, or domain service.',
-                },
-              ],
-            },
-          ],
-        },
-      },
-      {
-        // Model hooks may normalize data, but must not trigger workflows
-        files: ['**/models/**/*.ts'],
-        rules: {
-          'no-restricted-imports': [
-            'error',
-            {
-              patterns: [
-                {
-                  regex: '^@adonisjs/(mail|queue|transmit|inertia)(/|$)',
-                  message:
-                    'Models must not send mail, dispatch jobs, broadcast or render. Do side effects in an action or service after the write.',
-                },
-                {
-                  regex: '^@adonisjs/core/http$',
-                  message: 'Models must not depend on the HTTP layer.',
-                },
-              ],
-            },
-          ],
-        },
-      },
-      {
-        // The frontend gets data through transformers and `@generated/*` types
-        files: ['inertia/**/*.{ts,tsx}'],
-        rules: {
-          'verful-adonisjs/prefer-link-route': 'error',
-          'no-restricted-imports': [
-            'error',
-            {
-              patterns: [
-                {
-                  regex: '^#',
-                  message:
-                    'Frontend code must not import backend modules. Send data through a transformer and type props with `@generated/data`.',
-                },
-                {
-                  regex: '^@adonisjs/(lucid|core)(/|$)',
-                  allowTypeImports: true,
-                  message:
-                    'Frontend code may import only types from `@adonisjs/core` and `@adonisjs/lucid`.',
-                },
-              ],
-            },
-          ],
-        },
-      },
-    ],
+    overrides,
   })
+}
+
+/** `apps/web/`, `./apps/web` and `apps/web` all name the same folder */
+function normalizeRoot(root: string | undefined) {
+  return (root ?? '').replace(/^\.\//, '').replace(/\/+$/, '')
 }
 
 /**
@@ -429,14 +470,20 @@ export function verful(
     typescriptPreset(),
     typeAware && typeAwarePreset(),
     react && reactPreset(),
-    adonisjs && adonisjsPreset(),
+    adonisjs !== false &&
+      adonisjsPreset(normalizeRoot(adonisjs === true ? '' : adonisjs.root), typeAware),
     antiSlop !== false && antiSlopPreset(antiSlop),
     noComments && noCommentsPreset(),
   ]
 
   return defineConfig({
     ...userConfig,
-    ignorePatterns: [...IGNORE_PATTERNS, ...(userConfig.ignorePatterns ?? [])],
+    ignorePatterns: [
+      ...IGNORE_PATTERNS,
+      // Regenerated by Lucid on every migration run
+      ...(adonisjs === false ? [] : ['**/database/schema.ts']),
+      ...(userConfig.ignorePatterns ?? []),
+    ],
     plugins: [...new Set([...plugins, ...(userConfig.plugins ?? [])])],
     categories: {
       correctness: 'error',

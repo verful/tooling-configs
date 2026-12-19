@@ -1,0 +1,325 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { verful } from './lint.ts'
+import { lintFixture, rulesIn } from './lint_fixture.ts'
+import type { LintResult } from './lint_fixture.ts'
+
+const ADONISJS_PACKAGE =
+  '{ "name": "app", "type": "module", "dependencies": { "@adonisjs/core": "^7.0.0" } }'
+
+/** The source of each fixture file, by role. Each one breaks the rules of its folder */
+const SOURCES = {
+  controller: [
+    "import db from '@adonisjs/lucid/services/db'",
+    "import { fakeMailer } from '#tests/helpers/mailer'",
+    '',
+    'export async function index(ids: number[]) {',
+    '  for (const id of ids) {',
+    "    await db.from('users').where('id', id)",
+    '  }',
+    '  return fakeMailer',
+    '}',
+    '',
+  ].join('\n'),
+  model: [
+    "import mail from '@adonisjs/mail/services/main'",
+    "import { HttpContext } from '@adonisjs/core/http'",
+    "import { test } from '@japa/runner'",
+    '',
+    'export const hooks = [mail, HttpContext, test]',
+    '',
+  ].join('\n'),
+  service: [
+    "import testUtils from '@adonisjs/core/services/test_utils'",
+    '',
+    'export async function drain(jobs: (() => Promise<void>)[]) {',
+    '  for (const job of jobs) {',
+    '    await job()',
+    '  }',
+    '  return testUtils',
+    '}',
+    '',
+  ].join('\n'),
+  page: [
+    "import { Link } from '@inertiajs/react'",
+    "import { useState } from 'react'",
+    "import User from '#models/user'",
+    "import { router } from '@adonisjs/core/services/router'",
+    "import type { HttpContext } from '@adonisjs/core/http'",
+    '',
+    'export default function Home(props: { ctx: HttpContext; at: Date }) {',
+    '  const [open] = useState(false)',
+    "  void fetch('/api/users')",
+    '  return (',
+    '    <Link href="/users" title={props.at.toLocaleDateString()}>',
+    '      {String(open)} {String(User)} {String(router)}',
+    '    </Link>',
+    '  )',
+    '}',
+    '',
+  ].join('\n'),
+  component: [
+    'export function Price(props: { cents: number }) {',
+    "  return <span>{new Intl.NumberFormat('en').format(props.cents)}</span>",
+    '}',
+    '',
+  ].join('\n'),
+  format: "export const formatPrice = new Intl.NumberFormat('en').format\n",
+  spec: [
+    "import { setTimeout as sleep } from 'node:timers/promises'",
+    "import testUtils from '@adonisjs/core/services/test_utils'",
+    "import { createUser } from '#tests/helpers/users'",
+    '',
+    'export async function setup() {',
+    '  await testUtils.db().truncate()',
+    '  setTimeout(() => {}, 10)',
+    '  await sleep(10)',
+    '  return createUser',
+    '}',
+    '',
+  ].join('\n'),
+  browserSpec:
+    "export async function open(visit: (url: string) => Promise<void>) {\n  await visit('/users')\n}\n",
+  frontendSpec: [
+    "import { setTimeout as sleep } from 'node:timers/promises'",
+    "import { test } from '@japa/runner'",
+    "import User from '#models/user'",
+    '',
+    'export async function wait() {',
+    '  setTimeout(() => {}, 10)',
+    '  await sleep(10)',
+    '  return [test, User]',
+    '}',
+    '',
+  ].join('\n'),
+  schema: "export const schema = 'a' + 'b'\n",
+}
+
+const IMPORTS = 'eslint/no-restricted-imports'
+const GLOBALS = 'eslint/no-restricted-globals'
+
+/** The messages of one rule in one file, so a test can tell which restriction set fired */
+function messages(result: LintResult, rule: string, file: string) {
+  return result.findings
+    .filter((finding) => finding.rule === rule && finding.file === file)
+    .map((finding) => finding.message)
+}
+
+/** The restricted modules (or, for `importNames`, bindings) reported in one file, as named in the messages */
+function restrictedImports(result: LintResult, file: string) {
+  return messages(result, IMPORTS, file)
+    .map((message) => /^'([^']+)'/.exec(message)?.[1] ?? message)
+    .toSorted()
+}
+
+/**
+ * Assert every folder rule of the AdonisJS preset on an app whose folders
+ * start at `root` (`''` for an app at the repository root)
+ */
+function assertFolderRules(result: LintResult, files: Record<Role, string>) {
+  assert.deepEqual(restrictedImports(result, files.controller), [
+    '#tests/helpers/mailer',
+    '@adonisjs/lucid/services/db',
+  ])
+  assert.ok(rulesIn(result, files.controller).includes('eslint/no-await-in-loop'))
+
+  assert.deepEqual(restrictedImports(result, files.model), [
+    '@adonisjs/core/http',
+    '@adonisjs/mail/services/main',
+    '@japa/runner',
+  ])
+
+  assert.deepEqual(restrictedImports(result, files.service), ['@adonisjs/core/services/test_utils'])
+  assert.ok(!rulesIn(result, files.service).includes('eslint/no-await-in-loop'))
+
+  assert.deepEqual(restrictedImports(result, files.page), [
+    '#models/user',
+    '@adonisjs/core/services/router',
+    'Link',
+  ])
+  assert.equal(messages(result, GLOBALS, files.page).length, 1)
+  for (const rule of [
+    'verful-adonisjs/prefer-link-route',
+    'baseline/format-in-lib',
+    'baseline/pages-compose',
+  ]) {
+    assert.ok(rulesIn(result, files.page).includes(rule), `${rule} in ${files.page}`)
+  }
+
+  assert.ok(rulesIn(result, files.component).includes('baseline/format-in-lib'))
+  assert.ok(!rulesIn(result, files.component).includes('baseline/pages-compose'))
+  assert.deepEqual(rulesIn(result, files.format), [])
+
+  assert.deepEqual(restrictedImports(result, files.spec), ['node:timers/promises'])
+  assert.equal(messages(result, GLOBALS, files.spec).length, 1)
+  assert.ok(rulesIn(result, files.spec).includes('baseline/no-test-database-reset'))
+
+  assert.ok(rulesIn(result, files.browserSpec).includes('baseline/visit-by-route'))
+
+  assert.deepEqual(restrictedImports(result, files.frontendSpec), [
+    '#models/user',
+    '@japa/runner',
+    'node:timers/promises',
+  ])
+  assert.equal(messages(result, GLOBALS, files.frontendSpec).length, 1)
+
+  assert.deepEqual(rulesIn(result, files.schema), [])
+}
+
+type Role = keyof typeof SOURCES
+
+const ROLES: Role[] = [
+  'controller',
+  'model',
+  'service',
+  'page',
+  'component',
+  'format',
+  'spec',
+  'browserSpec',
+  'frontendSpec',
+  'schema',
+]
+
+/** The fixture project: each source at its path */
+function project(paths: Record<Role, string>) {
+  return Object.fromEntries(ROLES.map((role) => [paths[role], SOURCES[role]]))
+}
+
+test('an AdonisJS app at the repository root', () => {
+  const paths = {
+    controller: 'app/controllers/users_controller.ts',
+    model: 'app/models/user.ts',
+    service: 'app/services/drain_service.ts',
+    page: 'inertia/pages/home.tsx',
+    component: 'inertia/components/price.tsx',
+    format: 'inertia/lib/format.ts',
+    spec: 'tests/functional/users.spec.ts',
+    browserSpec: 'tests/browser/users.spec.ts',
+    frontendSpec: 'tests/frontend/format.spec.ts',
+    schema: 'database/schema.ts',
+  }
+  const result = lintFixture({
+    'package.json': ADONISJS_PACKAGE,
+    ...project(paths),
+    'app/Services/BadName.ts': 'export const bad = 1\n',
+  })
+
+  assertFolderRules(result, paths)
+  assert.deepEqual(rulesIn(result, 'app/Services/BadName.ts'), ['baseline/snake-case-path'])
+})
+
+test('an AdonisJS app in a monorepo folder', () => {
+  const paths = {
+    controller: 'apps/web/src/apps/web/controllers/users_controller.ts',
+    model: 'apps/web/src/domain/billing/models/invoice.ts',
+    service: 'apps/web/src/domain/billing/drain_service.ts',
+    page: 'apps/web/inertia/pages/home.tsx',
+    component: 'apps/web/inertia/components/price.tsx',
+    format: 'apps/web/inertia/lib/format.ts',
+    spec: 'apps/web/tests/functional/users.spec.ts',
+    browserSpec: 'apps/web/tests/browser/users.spec.ts',
+    frontendSpec: 'apps/web/tests/frontend/format.spec.ts',
+    schema: 'apps/web/database/schema.ts',
+  }
+  const outside = {
+    controller: 'packages/api/src/controllers/users_controller.ts',
+    page: 'inertia/pages/home.tsx',
+    frontendSpec: 'tests/frontend/format.spec.ts',
+  }
+  const result = lintFixture(
+    {
+      ...project(paths),
+      [outside.controller]: SOURCES.controller,
+      [outside.page]: SOURCES.page,
+      [outside.frontendSpec]: SOURCES.frontendSpec,
+    },
+    "{ adonisjs: { root: './apps/web/' } }"
+  )
+
+  assertFolderRules(result, paths)
+
+  const adonisjsRules = new Set([
+    IMPORTS,
+    GLOBALS,
+    'eslint/no-await-in-loop',
+    'verful-adonisjs/prefer-link-route',
+    'baseline/format-in-lib',
+    'baseline/pages-compose',
+  ])
+  for (const file of Object.values(outside)) {
+    const reported = rulesIn(result, file).filter((rule) => adonisjsRules.has(rule))
+    assert.deepEqual(reported, [], `${file} is outside apps/web`)
+  }
+})
+
+test('a user override replaces the preset restrictions for its files unless it restates them', () => {
+  const files = {
+    'package.json': ADONISJS_PACKAGE,
+    'app/controllers/users_controller.ts': [
+      "import db from '@adonisjs/lucid/services/db'",
+      "import axios from 'axios'",
+      '',
+      'export const clients = [db, axios]',
+      '',
+    ].join('\n'),
+  }
+  const controller = 'app/controllers/users_controller.ts'
+  const axios = "{ paths: [{ name: 'axios', message: 'Use the HTTP client service.' }] }"
+
+  const replaced = lintFixture(
+    files,
+    `{}, { overrides: [{ files: ['app/**/*.ts'], rules: preset.restrict(${axios}) }] }`
+  )
+  assert.deepEqual(restrictedImports(replaced, controller), ['axios'])
+
+  const composed = lintFixture(
+    files,
+    `{}, {
+      overrides: [{
+        files: ['app/**/*.ts'],
+        rules: preset.restrict(
+          preset.adonisjsRestrictions.testCode,
+          preset.adonisjsRestrictions.controller,
+          ${axios}
+        ),
+      }],
+    }`
+  )
+  assert.deepEqual(restrictedImports(composed, controller), [
+    '@adonisjs/lucid/services/db',
+    'axios',
+  ])
+})
+
+/** The `no-floating-promises` entry that wins: the last preset that sets it */
+function floatingPromises(config: ReturnType<typeof verful>) {
+  return (config.extends ?? []).findLast(
+    (preset) => preset.rules?.['typescript/no-floating-promises'] !== undefined
+  )?.rules?.['typescript/no-floating-promises']
+}
+
+test('type-aware linting allows unawaited Lucid query builders', () => {
+  const typeAware = floatingPromises(verful({ adonisjs: true, typeAware: true, react: false }))
+  assert.deepEqual(typeAware, [
+    'error',
+    {
+      allowForKnownSafePromises: [
+        {
+          from: 'package',
+          package: '@adonisjs/lucid',
+          name: [
+            'DatabaseQueryBuilderContract',
+            'InsertQueryBuilderContract',
+            'ModelQueryBuilderContract',
+            'RawQueryBuilderContract',
+          ],
+        },
+      ],
+    },
+  ])
+
+  const plain = floatingPromises(verful({ adonisjs: true, typeAware: false, react: false }))
+  assert.equal(plain, undefined)
+})
