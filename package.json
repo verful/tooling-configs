@@ -20,6 +20,7 @@
     "./oxc/fmt": "./dist/fmt.mjs",
     "./oxc/anti-slop": "./dist/anti-slop/index.mjs",
     "./oxc/adonisjs": "./dist/adonisjs/index.mjs",
+    "./oxc/baseline": "./dist/baseline/index.mjs",
     "./commitlint": "./dist/commitlint.mjs"
   },
   "publishConfig": {
