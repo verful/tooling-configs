@@ -6,7 +6,7 @@
 
 - Shared presets for [OXC](https://oxc.rs/) tools ([oxlint](https://oxc.rs/docs/guide/usage/linter) + [oxfmt](https://oxc.rs/docs/guide/usage/formatter))
 - Designed to work with React, Typescript, JSX, Node, AdonisJS out of the box
-- Sorts `package.json` keys and Tailwind CSS classes when formatting
+- Sorts imports, `package.json` keys and Tailwind CSS classes when formatting
 - Optional [anti-slop](https://github.com/dmmulroy/anti-slop) rules
 - Super easy to use ( one line of code )
 - TypeScript configuration presets
@@ -100,11 +100,47 @@ import { verful } from '@verful/tooling-configs/oxc/fmt'
 export default verful()
 ```
 
-You can override any option:
+`verful()` takes everything `defineConfig` from `oxfmt` takes and requires `oxfmt` 0.43.0 or later (the first release that accepts `sortImports: false` and `sortTailwindcss: false`). Besides the style (no semicolons, single quotes, width 100, `es5` trailing commas), it sets:
+
+| Option            | Default                                                                                                                                                              |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sortImports`     | Side-effect imports, then builtins and packages, then the app's own modules (`@/`, `~/`, `#`) and relative ones                                                      |
+| `sortTailwindcss` | `{ functions: ['cn', 'cva'] }`, on when `tailwindcss` is a dependency of the project                                                                                 |
+| `sortPackageJson` | `true`                                                                                                                                                               |
+| `ignorePatterns`  | Build output, lock files, `.adonisjs`, and files other tools write: `.flow`, `.agents/skills`, `.claude/skills` and the generated `database/schema.ts`, at any depth |
+
+Any other option overrides the preset's:
 
 ```ts
 export default verful({ printWidth: 120, semi: true })
 ```
+
+`ignorePatterns` are added to the preset's. `sortImports` and `sortTailwindcss` are merged with the default key by key, and `false` turns either off:
+
+```ts
+export default verful({
+  // Replaces the default internalPattern and keeps the default groups
+  sortImports: { internalPattern: ['@/', '~/', '@generated/', '#'] },
+  sortPackageJson: false,
+})
+```
+
+`internalPattern` takes import prefixes, not regular expressions; `verful()` throws on a pattern that starts with `^`. Within a group, imports are sorted alphabetically by source: oxfmt has no line-length order.
+
+`sortTailwindcss` sorts `class`, `className` and the arguments of `cn()` and `cva()`. Without `stylesheet`, oxfmt sorts by the `theme.css` of the installed Tailwind CSS, which does not know your `@theme` tokens or custom utilities, so name your stylesheet (relative to the oxfmt config file). Passing an object turns sorting on even when `tailwindcss` is not a dependency of the folder you run oxfmt from, which is the case at a monorepo root:
+
+```ts
+// oxfmt.config.ts at the root of a pnpm monorepo
+import { verful } from '@verful/tooling-configs/oxc/fmt'
+
+export default verful({
+  sortImports: { internalPattern: ['@/', '~/', '@generated/', '#'] },
+  sortTailwindcss: { stylesheet: './packages/ui/src/styles.css' },
+  ignorePatterns: ['apps/extension/.output/**', 'docs/specs/**'],
+})
+```
+
+The preset's ignore patterns match at any depth, so `apps/web/.flow` and `apps/web/database/schema.ts` are already ignored.
 
 ### Add script for package.json
 
