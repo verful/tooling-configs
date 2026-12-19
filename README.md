@@ -53,13 +53,13 @@ Every rule the preset turns off has its reason beside it in [`src/oxc/lint.ts`](
 
 Options:
 
-| Option       | Type                           | Default                              | Description                                                                                                    |
-| ------------ | ------------------------------ | ------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `adonisjs`   | `boolean \| { root?: string }` | `true` if `@adonisjs/core` is a dep  | Enable the [AdonisJS](#adonisjs) rules. `root` is the app's folder in a monorepo                               |
-| `antiSlop`   | `boolean \| 'type-escapes'`    | `'type-escapes'`                     | Enable the [anti-slop](#anti-slop) rules: the eleven type-escape rules, all of them (`true`) or none (`false`) |
-| `noComments` | `boolean`                      | `true`                               | Report prose comments with [`landmines/no-comments`](#no-comments)                                             |
-| `react`      | `boolean`                      | `true` if `react` is a dep           | Enable React, React hooks and `jsx-a11y` rules                                                                 |
-| `typeAware`  | `boolean`                      | `true` if `oxlint-tsgolint` is a dep | Enable [type aware rules](https://oxc.rs/docs/guide/usage/linter/type-aware.html). Requires `oxlint-tsgolint`  |
+| Option       | Type                           | Default                              | Description                                                                                                                                                                                                           |
+| ------------ | ------------------------------ | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `adonisjs`   | `boolean \| { root?: string }` | `true` if `@adonisjs/core` is a dep  | Enable the [AdonisJS](#adonisjs) rules. `root` is the app's folder in a monorepo                                                                                                                                      |
+| `antiSlop`   | `boolean \| 'type-escapes'`    | `'type-escapes'`                     | Enable the [anti-slop](#anti-slop) rules: the eleven type-escape rules, all of them (`true`) or none (`false`)                                                                                                        |
+| `noComments` | `boolean`                      | `true`                               | Report prose comments with [`landmines/no-comments`](#no-comments)                                                                                                                                                    |
+| `react`      | `boolean`                      | `true` if `react` is a dep           | Enable React, React hooks and `jsx-a11y` rules                                                                                                                                                                        |
+| `typeAware`  | `boolean \| 'strict'`          | `true` if `oxlint-tsgolint` is a dep | Enable [type aware rules](https://oxc.rs/docs/guide/usage/linter/type-aware.html). Requires `oxlint-tsgolint`. `'strict'` adds the five `typescript/no-unsafe-*` rules, which report every use of a value typed `any` |
 
 #### Opting out
 
@@ -144,7 +144,7 @@ export default verful({ adonisjs: { root: 'apps/web' } })
 
 #### Adding your own restrictions
 
-For one file, a later override **replaces** an earlier override's options for the same rule; it does not merge them. Your overrides come after the preset's, so an override of yours that sets `no-restricted-imports` or `no-restricted-globals` replaces the preset's restrictions for every file it matches, narrower preset folders included. Restate the sets that apply with `restrict()`, which merges restriction sets into the three `no-restricted-*` rule entries (a rule with no entries is turned `off` for those files):
+For one file, a later override **replaces** an earlier override's options for the same rule; it does not merge them. Your overrides come after the preset's, so an override of yours that sets `no-restricted-imports` or `no-restricted-globals` replaces the preset's restrictions for every file it matches, narrower preset folders included. Restate the sets that apply with `restrict()`, which merges restriction sets into the three `no-restricted-*` rule entries (a rule with no entries is left out, so it never switches off a rule you set elsewhere; to drop a wider override's restriction in a narrower folder, set that rule to `'off'` there):
 
 ```ts
 import { adonisjsRestrictions as sets, restrict, verful } from '@verful/tooling-configs/oxc/lint'

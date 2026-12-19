@@ -46,11 +46,12 @@ export interface Restriction {
 }
 
 export type RestrictionRules = {
-  'no-restricted-imports':
-    | 'off'
-    | [AllowWarnDeny, { paths: RestrictedPath[]; patterns: RestrictedPattern[] }]
-  'no-restricted-globals': 'off' | [AllowWarnDeny, ...RestrictedGlobal[]]
-  'no-restricted-properties': 'off' | [AllowWarnDeny, ...RestrictedProperty[]]
+  'no-restricted-imports'?: [
+    AllowWarnDeny,
+    { paths: RestrictedPath[]; patterns: RestrictedPattern[] },
+  ]
+  'no-restricted-globals'?: [AllowWarnDeny, ...RestrictedGlobal[]]
+  'no-restricted-properties'?: [AllowWarnDeny, ...RestrictedProperty[]]
 }
 
 /**
@@ -58,21 +59,29 @@ export type RestrictionRules = {
  *
  * For one file, a later override replaces an earlier override's options for
  * the same rule instead of merging them. An override that restricts a folder
- * therefore states every set that applies to it, and a rule with no entries
- * in any set is turned `off` for the files the override matches
+ * therefore states every set that applies to it. A rule with no entries in
+ * any set is left out, so `restrict()` never switches off a rule set
+ * elsewhere; to drop a wider override's restriction in a narrower folder,
+ * set that rule to `'off'` there yourself
  */
 export function restrict(...sets: Restriction[]): RestrictionRules {
   const paths = sets.flatMap((set) => set.paths ?? [])
   const patterns = sets.flatMap((set) => set.patterns ?? [])
   const globals = sets.flatMap((set) => set.globals ?? [])
   const properties = sets.flatMap((set) => set.properties ?? [])
+  const rules: RestrictionRules = {}
 
-  return {
-    'no-restricted-imports':
-      paths.length + patterns.length > 0 ? ['error', { paths, patterns }] : 'off',
-    'no-restricted-globals': globals.length > 0 ? ['error', ...globals] : 'off',
-    'no-restricted-properties': properties.length > 0 ? ['error', ...properties] : 'off',
+  if (paths.length + patterns.length > 0) {
+    rules['no-restricted-imports'] = ['error', { paths, patterns }]
   }
+  if (globals.length > 0) {
+    rules['no-restricted-globals'] = ['error', ...globals]
+  }
+  if (properties.length > 0) {
+    rules['no-restricted-properties'] = ['error', ...properties]
+  }
+
+  return rules
 }
 
 const NO_FIXED_SLEEP = 'Wait for the state the test expects, not for a fixed time.'

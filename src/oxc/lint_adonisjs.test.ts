@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { verful } from './lint.ts'
-import { lintFixture, rulesIn } from './lint_fixture.ts'
+import { adonisjsRestrictions, restrict, verful } from './lint.ts'
+import { lintFixture, rulesIn, severities } from './lint_fixture.ts'
 import type { LintResult } from './lint_fixture.ts'
 
 const ADONISJS_PACKAGE =
@@ -322,4 +322,49 @@ test('type-aware linting allows unawaited Lucid query builders', () => {
 
   const plain = floatingPromises(verful({ adonisjs: true, typeAware: false, react: false }))
   assert.equal(plain, undefined)
+})
+
+test('restrict() leaves out a rule it has no entries for', () => {
+  assert.deepEqual(Object.keys(restrict(adonisjsRestrictions.testCode)), ['no-restricted-imports'])
+  assert.deepEqual(Object.keys(restrict(adonisjsRestrictions.fixedSleep)), [
+    'no-restricted-imports',
+    'no-restricted-globals',
+  ])
+  assert.deepEqual(restrict(), {})
+})
+
+test("the preset's folder rules keep a restriction the app sets for every file", () => {
+  const service = 'app/services/clock.ts'
+  const result = lintFixture(
+    {
+      'package.json': ADONISJS_PACKAGE,
+      [service]: 'export const startedAt = performance.now()\n',
+    },
+    `{}, { rules: { 'no-restricted-globals': ['error', { name: 'performance', message: 'Use the clock service.' }] } }`
+  )
+
+  assert.deepEqual(severities(result, GLOBALS, service), ['error'])
+})
+
+function noUnsafeErrors(config: ReturnType<typeof verful>) {
+  return (config.extends ?? []).flatMap((preset) =>
+    Object.entries(preset.rules ?? {})
+      .filter(([rule, entry]) => rule.startsWith('typescript/no-unsafe-') && entry === 'error')
+      .map(([rule]) => rule)
+  )
+}
+
+test("the no-unsafe rules are on only with typeAware: 'strict'", () => {
+  const options = { adonisjs: false, react: false }
+
+  assert.deepEqual(noUnsafeErrors(verful({ ...options, typeAware: true })), [])
+  assert.deepEqual(noUnsafeErrors(verful({ ...options, typeAware: 'strict' })).toSorted(), [
+    'typescript/no-unsafe-argument',
+    'typescript/no-unsafe-assignment',
+    'typescript/no-unsafe-call',
+    'typescript/no-unsafe-member-access',
+    'typescript/no-unsafe-return',
+  ])
+  assert.equal(verful({ ...options, typeAware: 'strict' }).options?.typeAware, true)
+  assert.equal(verful({ ...options, typeAware: false }).options?.typeAware, undefined)
 })

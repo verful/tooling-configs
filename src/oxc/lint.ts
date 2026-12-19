@@ -54,12 +54,14 @@ export interface VerfulOxlintConfig {
 
   /**
    * Enable type aware rules. Requires `oxlint-tsgolint` to be installed.
+   * `'strict'` also enables the `typescript/no-unsafe-*` rules, which report
+   * every use of a value typed `any`
    *
    * Enabled by default if `oxlint-tsgolint` is detected in dependencies
    *
    * @see https://oxc.rs/docs/guide/usage/linter/type-aware.html
    */
-  typeAware?: boolean
+  typeAware?: boolean | 'strict'
 }
 
 /**
@@ -234,9 +236,23 @@ function typescriptPreset() {
   })
 }
 
-function typeAwarePreset() {
+/**
+ * The rules that report every use of a value typed `any`. They are pedantic
+ * in oxlint and none of the apps this preset serves runs them, so they are
+ * opt-in through `typeAware: 'strict'`
+ */
+const NO_UNSAFE_RULES = [
+  'typescript/no-unsafe-argument',
+  'typescript/no-unsafe-assignment',
+  'typescript/no-unsafe-call',
+  'typescript/no-unsafe-member-access',
+  'typescript/no-unsafe-return',
+]
+
+function typeAwarePreset(scope: true | 'strict') {
   return defineConfig({
     rules: {
+      ...(scope === 'strict' ? Object.fromEntries(NO_UNSAFE_RULES.map((r) => [r, 'error'])) : {}),
       'typescript/await-thenable': 'error',
       'typescript/no-floating-promises': 'error',
       'typescript/no-for-in-array': 'error',
@@ -244,11 +260,6 @@ function typeAwarePreset() {
       'typescript/no-misused-promises': 'error',
       'typescript/only-throw-error': 'error',
       'typescript/no-unnecessary-type-assertion': 'error',
-      'typescript/no-unsafe-argument': 'error',
-      'typescript/no-unsafe-assignment': 'error',
-      'typescript/no-unsafe-call': 'error',
-      'typescript/no-unsafe-member-access': 'error',
-      'typescript/no-unsafe-return': 'error',
       'typescript/restrict-plus-operands': 'error',
       'typescript/restrict-template-expressions': 'error',
       'typescript/unbound-method': 'error',
@@ -468,10 +479,10 @@ export function verful(
     nodePreset(),
     unicornPreset(),
     typescriptPreset(),
-    typeAware && typeAwarePreset(),
+    typeAware !== false && typeAwarePreset(typeAware),
     react && reactPreset(),
     adonisjs !== false &&
-      adonisjsPreset(normalizeRoot(adonisjs === true ? '' : adonisjs.root), typeAware),
+      adonisjsPreset(normalizeRoot(adonisjs === true ? '' : adonisjs.root), typeAware !== false),
     antiSlop !== false && antiSlopPreset(antiSlop),
     noComments && noCommentsPreset(),
   ]
@@ -493,7 +504,7 @@ export function verful(
     },
     options: {
       reportUnusedDisableDirectives: 'error',
-      ...(typeAware ? { typeAware: true } : {}),
+      ...(typeAware === false ? {} : { typeAware: true }),
       ...userConfig.options,
     },
     extends: [
