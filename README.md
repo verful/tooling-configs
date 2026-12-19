@@ -49,7 +49,7 @@ By default the preset:
 - enables the [type-escape rules](#anti-slop) and [`landmines/no-comments`](#no-comments)
 - enables [type aware rules](https://oxc.rs/docs/guide/usage/linter/type-aware.html) when `oxlint-tsgolint` is installed, and the [AdonisJS](#adonisjs) and React rules when their packages are dependencies
 
-Every rule the preset turns off has its reason beside it in [`src/oxc/lint.ts`](src/oxc/lint.ts). Imports are sorted by the formatter (oxfmt's `sortImports`), not by the linter.
+Every rule the preset turns off has its reason beside it in [`src/oxc/lint.ts`](src/oxc/lint.ts). [Adopting 2.x in an AdonisJS app](docs/adopting.md) lists what the preset carries, what stays in the app, and what adopting it costs. Imports are sorted by the formatter (oxfmt's `sortImports`), not by the linter.
 
 Options:
 
