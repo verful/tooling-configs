@@ -1,6 +1,6 @@
 {
   "name": "@verful/tooling-configs",
-  "version": "1.6.0",
+  "version": "2.0.0",
   "description": "Shared tooling configs: TSConfig, OXC (oxlint + oxfmt)",
   "keywords": [
     "oxc",
