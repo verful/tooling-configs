@@ -368,3 +368,79 @@ test("the no-unsafe rules are on only with typeAware: 'strict'", () => {
   assert.equal(verful({ ...options, typeAware: 'strict' }).options?.typeAware, true)
   assert.equal(verful({ ...options, typeAware: false }).options?.typeAware, undefined)
 })
+
+const TYPE_IMPORTS = 'typescript/consistent-type-imports'
+
+/** Classes whose `@inject()` constructor and method parameters are the only uses of their imports */
+const INJECTED = {
+  service: [
+    "import { inject } from '@adonisjs/core'",
+    '',
+    "import Mailer, { MailQueue } from '#services/mailer'",
+    '',
+    '@inject()',
+    'export default class SupplierService {',
+    '  constructor(',
+    '    private mailer: Mailer,',
+    '    private queue: MailQueue',
+    '  ) {}',
+    '',
+    '  notify(email?: string) {',
+    '    if (!email) return this.queue.flush()',
+    '    return this.mailer.send(email)',
+    '  }',
+    '}',
+    '',
+  ].join('\n'),
+  controller: [
+    "import { inject } from '@adonisjs/core'",
+    '',
+    "import SupplierService from '#services/supplier_service'",
+    '',
+    'export default class SuppliersController {',
+    '  @inject()',
+    '  store(_ctx: object, suppliers: SupplierService) {',
+    '    return suppliers.notify()',
+    '  }',
+    '}',
+    '',
+  ].join('\n'),
+}
+
+function fixInjected(root: string, args: string) {
+  const service = `${root}app/services/supplier_service.ts`
+  const controller = `${root}app/controllers/suppliers_controller.ts`
+  const { files } = lintFixture(
+    {
+      'package.json': ADONISJS_PACKAGE,
+      [service]: INJECTED.service,
+      [controller]: INJECTED.controller,
+    },
+    args,
+    ['--fix']
+  )
+  return { service: files[service] ?? '', controller: files[controller] ?? '' }
+}
+
+test('--fix keeps the imports that @inject() reads at runtime as value imports', () => {
+  for (const [root, args] of [
+    ['', ''],
+    ['apps/web/', "{ adonisjs: { root: 'apps/web' } }"],
+  ] as const) {
+    const fixed = fixInjected(root, args)
+
+    assert.match(fixed.service, /if \(!email\) \{/, '--fix did not run')
+    assert.match(fixed.service, /^import Mailer, \{ MailQueue \} from '#services\/mailer'$/m)
+    assert.equal(fixed.controller, INJECTED.controller)
+  }
+})
+
+test('type-only imports are still enforced without adonisjs', () => {
+  const file = 'src/label.ts'
+  const source =
+    "import { User } from './user.ts'\n\nexport const label = (user: User) => user.name\n"
+  const lint = (args: string) => lintFixture({ [file]: source }, args)
+
+  assert.deepEqual(severities(lint('{ adonisjs: false }'), TYPE_IMPORTS, file), ['error'])
+  assert.deepEqual(severities(lint('{ adonisjs: true }'), TYPE_IMPORTS, file), [])
+})

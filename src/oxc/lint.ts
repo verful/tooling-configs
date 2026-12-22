@@ -423,6 +423,8 @@ function adonisjsPreset(root: string, typeAware: boolean) {
       'baseline/snake-case-path': 'error',
       // `baseline/snake-case-path` checks folders too, so a file is not reported twice
       'unicorn/filename-case': 'off',
+      // Its fix makes the imports `@inject()` reads at runtime type-only, which breaks injection; back on once oxlint skips decorator metadata (oxc-project/oxc#28813)
+      'typescript/consistent-type-imports': 'off',
       ...(typeAware
         ? {
             'typescript/no-floating-promises': [

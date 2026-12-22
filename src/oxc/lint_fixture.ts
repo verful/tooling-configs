@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,6 +25,8 @@ export interface LintResult {
   status: number | null
   findings: Finding[]
   output: string
+  /** The content of each fixture file after the run, which `--fix` may have changed */
+  files: Record<string, string>
 }
 
 interface OxlintDiagnostic {
@@ -45,7 +47,11 @@ function ruleOf(diagnostic: OxlintDiagnostic) {
  * oxlint CLI. `args` is the source of the arguments passed to `verful()`,
  * which may use the module's other exports as `preset.restrict(...)`
  */
-export function lintFixture(files: Record<string, string>, args = '', cliArgs: string[] = []) {
+export function lintFixture(
+  files: Record<string, string>,
+  args = '',
+  cliArgs: string[] = []
+): LintResult {
   const root = mkdtempSync(join(tmpdir(), 'verful-lint-'))
   try {
     const project = {
@@ -76,7 +82,10 @@ export function lintFixture(files: Record<string, string>, args = '', cliArgs: s
       file: diagnostic.filename,
       message: diagnostic.message,
     }))
-    return { status: run.status, findings, output }
+    const after = Object.fromEntries(
+      Object.keys(files).map((path) => [path, readFileSync(join(root, path), 'utf8')])
+    )
+    return { status: run.status, findings, output, files: after }
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

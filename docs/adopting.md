@@ -1,5 +1,8 @@
 # Adopting 2.x in an AdonisJS app
 
+> [!WARNING]
+> **If you ran `oxlint --fix` with 2.0.0, check your `@inject()` classes.** The fix for `typescript/consistent-type-imports` rewrote injected services to `import type`, so the container receives `Object` and fails with errors such as `Cannot inject "Object" in "SupplierService"`. The type check still passes. See [Repairing a 2.0.0 fix](#repairing-a-200-fix).
+
 The four AdonisJS apps (gymapp, hermes-de2, mailboy-v2, catalog-analyst) each carried a hand-written `oxlint.config.ts`, `oxfmt.config.ts` and `commitlint.config.ts`, with vendored lint plugins under `tooling/oxlint/`. From 2.0.0 the package carries everything those files had in common. This page says what the preset carries, what stays in the app, and what adopting it costs.
 
 ## What the preset carries
@@ -20,9 +23,15 @@ The four AdonisJS apps (gymapp, hermes-de2, mailboy-v2, catalog-analyst) each ca
 | `no-floating-promises` accepting Lucid query builders                                                                                         | on with `adonisjs` and type-aware linting                                                  | `rules` in the second argument                 |
 | `.adonisjs/`, `build/`, `database/schema.ts` ignored                                                                                          | root `ignorePatterns`                                                                      | not removable; add your own                    |
 
-Rules the preset turns off, with the reason beside each in [`src/oxc/lint.ts`](../src/oxc/lint.ts): `no-await-in-loop` (back on in controllers), `no-shadow`, `import/no-unassigned-import`, `react/react-in-jsx-scope`, `typescript/triple-slash-reference`, `typescript/no-unsafe-type-assertion`, the two `jsx-a11y` rules above, and `unicorn/filename-case` where `snake-case-path` replaces it. The `react-perf` plugin is not loaded.
+Rules the preset turns off, with the reason beside each in [`src/oxc/lint.ts`](../src/oxc/lint.ts): `no-await-in-loop` (back on in controllers), `no-shadow`, `import/no-unassigned-import`, `react/react-in-jsx-scope`, `typescript/triple-slash-reference`, `typescript/no-unsafe-type-assertion`, the two `jsx-a11y` rules above, `typescript/consistent-type-imports` in AdonisJS apps ([why](#type-imports)), and `unicorn/filename-case` where `snake-case-path` replaces it. The `react-perf` plugin is not loaded.
 
 Rule and plugin names did not change, so an app's existing `// oxlint-disable-next-line baseline/... -- reason`, `anti-slop/...` and `landmines/...` lines keep working.
+
+#### Type imports
+
+`typescript/consistent-type-imports` is off when `adonisjs` is on, for the whole repository. AdonisJS `@inject()` reads constructor and method parameter types at runtime through decorator metadata, and the rule does not see that use: it reports the import, and its fix makes it type-only. The rule can come back once oxlint skips imports used by decorator metadata ([oxc-project/oxc#28813](https://github.com/oxc-project/oxc/pull/28813)). Without `adonisjs` it is still on.
+
+Set `verbatimModuleSyntax: true` in the app's own `tsconfig.json`; `@adonisjs/tsconfig` does not set it. TypeScript then rejects an interface or type alias imported without `type`. All four apps set it for their AdonisJS code (catalog-analyst's browser extension turns it off). What no tool reports any more is a class that is imported as a value and only used as a type.
 
 ### Format (`@verful/tooling-configs/oxc/fmt`)
 
@@ -43,11 +52,24 @@ Only what one app needs, each with a one-line reason:
 
 ## Steps
 
-1. Install: `pnpm add -D @verful/tooling-configs@^2`. Required versions: `oxlint` 1.78.0 or later, `oxfmt` 0.43.0 or later, `@commitlint/cli` 21.3.0 or later.
+1. Install: `pnpm add -D @verful/tooling-configs@^2.0.1` (not 2.0.0, whose `--fix` breaks `@inject()`). Required versions: `oxlint` 1.78.0 or later, `oxfmt` 0.43.0 or later, `@commitlint/cli` 21.3.0 or later.
 2. Replace `oxlint.config.ts`, `oxfmt.config.ts` and `commitlint.config.ts` with calls to the package (examples below).
 3. Delete `tooling/oxlint/anti_slop/`, `tooling/oxlint/adonisjs_plugin.ts` and the five shared rules of `tooling/oxlint/baseline_plugin.ts`. Remove the dev dependencies the package now brings: `@interfere/landmines`, `@adonisjs/eslint-plugin`, `@commitlint/config-conventional`. Keep `@oxlint/plugins` only if the app still has a local plugin.
-4. Run `oxfmt` and commit the import reorder alone; run `oxlint --fix` (twice, some fixes unlock others) and commit that alone. List both commits in `.git-blame-ignore-revs`.
+4. Run `oxfmt` and commit the import reorder alone; run `oxlint --fix` (twice, some fixes unlock others) and commit that alone. Run the app's tests on that commit, not only the type check. List both commits in `.git-blame-ignore-revs`.
 5. Fix what is left by hand, or disable a single line with `// oxlint-disable-next-line <rule> -- <reason>`.
+
+### Repairing a 2.0.0 fix
+
+2.0.1 stops the rewrite but does not undo it: `import type` is valid code, so nothing reports it.
+
+- **The `--fix` commit stands alone:** revert it, upgrade to 2.0.1 and run `oxlint --fix` again.
+- **It does not:** upgrade, then list the type-only imports in files that inject, and remove `type` from every class that a decorated constructor or method takes as a parameter:
+
+  ```sh
+  git grep -l '@inject()' -- '*.ts' | xargs grep -nE '^import type |^import .*[{,] *type '
+  ```
+
+Then run the app's tests. Also delete any `oxlint-disable` line for `typescript/consistent-type-imports`: with the rule off it is reported as unused.
 
 ### Example: catalog-analyst (monorepo, app in `apps/web`)
 
@@ -112,7 +134,7 @@ An app at the repository root (gymapp, hermes-de2) needs no options: `verful()` 
 
 ## What adopting costs
 
-Measured on a copy of each app's default branch on 2026-12-19, with oxlint 1.98 and without type-aware rules.
+Measured on a copy of each app's default branch on 2026-12-19, with 2.0.0, oxlint 1.98 and without type-aware rules. 2.0.0 still reported `typescript/consistent-type-imports` (176 of the 2,185 in catalog-analyst), so the first column is lower from 2.0.1.
 
 | App             | Lint findings on adoption | Left after `oxlint --fix` | Files whose import order changes |
 | --------------- | ------------------------- | ------------------------- | -------------------------------- |
@@ -123,7 +145,7 @@ Measured on a copy of each app's default branch on 2026-12-19, with oxlint 1.98 
 
 Only the catalog-analyst row was re-run with the released preset; the other three are from a run with the same rule set before the preset was finished.
 
-- Most findings are `curly` and `typescript/consistent-type-imports`, which `oxlint --fix` rewrites.
+- Most findings are `curly`, which `oxlint --fix` rewrites.
 - What is left in catalog-analyst is mostly `unicorn/consistent-function-scoping` (84), `no-nested-ternary` (67), `unicorn/no-array-sort` (41) and `no-use-before-define` (38).
 - The import reorder happens because oxfmt's `internalPattern` takes prefixes. The apps' `'^@/.*'`-style patterns matched nothing, so their `@/` and `~/` imports were sorted among npm packages. Pass `sortImports: { internalPattern: [] }` to keep the old order.
 - Type-aware rules were measured once, in a catalog-analyst checkout with dependencies installed: about 65 findings beyond what the app reports today (`typescript/consistent-return`, `no-misused-promises`, `no-unnecessary-type-assertion`). The five `typescript/no-unsafe-*` rules reported more than 1,100 there and about 1,700 in gymapp, so they are opt-in: `typeAware: 'strict'`.
