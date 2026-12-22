@@ -1,3 +1,13 @@
+## [2.1.0](https://github.com/verful/tooling-configs/compare/v2.0.1...v2.1.0) (2026-12-22)
+
+### Features
+
+* **oxlint:** check type-only imports in inertia/** again ([5e35434](https://github.com/verful/tooling-configs/commit/5e354343f0914f1aac1e5bd12994f507ff238df1))
+
+### Bug Fixes
+
+* **oxlint:** turn off consistent-return and no-map-spread ([1e38eed](https://github.com/verful/tooling-configs/commit/1e38eed209ef52291e0aea72bf4a994bf2a7bfbc))
+
 ## [2.0.1](https://github.com/verful/tooling-configs/compare/v2.0.0...v2.0.1) (2026-12-22)
 
 ### Bug Fixes
