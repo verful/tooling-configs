@@ -134,6 +134,8 @@ export default defineConfig({
 | `tests/browser/**`                                                         | `baseline/visit-by-route`: browser tests navigate with `visit(route(...))`, never `page.goto()`                                                        |
 | `tests/frontend/**`                                                        | No fixed sleeps, no `@japa/*` (Vitest specs) and no `#` imports                                                                                        |
 
+`typescript/consistent-type-imports` is off in AdonisJS apps: its fix makes the imports `@inject()` reads at runtime type-only. Set `verbatimModuleSyntax: true` in the app's `tsconfig.json` instead ([details](docs/adopting.md#type-imports)).
+
 With type aware rules on, `typescript/no-floating-promises` accepts unawaited Lucid query builders, which are thenables. The generated `.adonisjs/` folder and Lucid's `database/schema.ts` are ignored.
 
 The folders work with both the default `app/` layout and a `src/` layout at the repository root. In a monorepo, keep `oxlint.config.ts` at the root and pass the app's folder; the preset is then on even when `@adonisjs/core` is not a root dependency, and files outside that folder get no folder rules (`baseline/snake-case-path` still applies everywhere):
