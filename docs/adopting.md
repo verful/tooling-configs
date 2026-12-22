@@ -47,6 +47,8 @@ With type-aware linting, `typescript/no-misused-promises` reports a callback tha
 query.preload('promo', (promo) => void promo.preload('store'))
 ```
 
+A callback with a block body needs no `void`: `typescript/no-floating-promises` accepts an unawaited query from the builders that `preload` and `whereHas` pass. Any other unawaited promise in the callback, `first()` included, is still reported.
+
 ### Format (`@verful/tooling-configs/oxc/fmt`)
 
 The style options every app already had, plus `sortImports` (side effects, then builtins and packages, then `@/`, `~/`, `#` and relative imports), `sortTailwindcss` with `functions: ['cn', 'cva']`, `sortPackageJson`, and ignores for `.flow`, `.agents/skills`, `.claude/skills` and `database/schema.ts` at any depth.
