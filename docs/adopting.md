@@ -23,15 +23,29 @@ The four AdonisJS apps (gymapp, hermes-de2, mailboy-v2, catalog-analyst) each ca
 | `no-floating-promises` accepting Lucid query builders                                                                                         | on with `adonisjs` and type-aware linting                                                  | `rules` in the second argument                 |
 | `.adonisjs/`, `build/`, `database/schema.ts` ignored                                                                                          | root `ignorePatterns`                                                                      | not removable; add your own                    |
 
-Rules the preset turns off, with the reason beside each in [`src/oxc/lint.ts`](../src/oxc/lint.ts): `no-await-in-loop` (back on in controllers), `no-shadow`, `import/no-unassigned-import`, `react/react-in-jsx-scope`, `typescript/triple-slash-reference`, `typescript/no-unsafe-type-assertion`, the two `jsx-a11y` rules above, `typescript/consistent-type-imports` in AdonisJS apps ([why](#type-imports)), and `unicorn/filename-case` where `snake-case-path` replaces it. The `react-perf` plugin is not loaded.
+Rules the preset turns off, with the reason beside each in [`src/oxc/lint.ts`](../src/oxc/lint.ts): `no-await-in-loop` (back on in controllers), `no-shadow`, `import/no-unassigned-import`, `react/react-in-jsx-scope`, `typescript/triple-slash-reference`, `typescript/no-unsafe-type-assertion`, `typescript/consistent-return` ([why](#missing-returns)), `oxc/no-map-spread`, the two `jsx-a11y` rules above, `typescript/consistent-type-imports` in AdonisJS apps outside `inertia/**` ([why](#type-imports)), and `unicorn/filename-case` where `snake-case-path` replaces it. The `react-perf` plugin is not loaded.
 
 Rule and plugin names did not change, so an app's existing `// oxlint-disable-next-line baseline/... -- reason`, `anti-slop/...` and `landmines/...` lines keep working.
 
 #### Type imports
 
-`typescript/consistent-type-imports` is off when `adonisjs` is on, for the whole repository. AdonisJS `@inject()` reads constructor and method parameter types at runtime through decorator metadata, and the rule does not see that use: it reports the import, and its fix makes it type-only. The rule can come back once oxlint skips imports used by decorator metadata ([oxc-project/oxc#28813](https://github.com/oxc-project/oxc/pull/28813)). Without `adonisjs` it is still on.
+`typescript/consistent-type-imports` is off when `adonisjs` is on, except in the app's `inertia/**`, where nothing is injected. AdonisJS `@inject()` reads constructor and method parameter types at runtime through decorator metadata, and the rule does not see that use: it reports the import, and its fix makes it type-only. The rule can come back everywhere once oxlint skips imports used by decorator metadata ([oxc-project/oxc#28813](https://github.com/oxc-project/oxc/pull/28813)). Without `adonisjs` it is still on.
 
-Set `verbatimModuleSyntax: true` in the app's own `tsconfig.json`; `@adonisjs/tsconfig` does not set it. TypeScript then rejects an interface or type alias imported without `type`. All four apps set it for their AdonisJS code (catalog-analyst's browser extension turns it off). What no tool reports any more is a class that is imported as a value and only used as a type.
+Set `verbatimModuleSyntax: true` in the app's own `tsconfig.json`; `@adonisjs/tsconfig` does not set it. TypeScript then rejects an interface or type alias imported without `type`. All four apps set it for their AdonisJS code (catalog-analyst's browser extension turns it off). Outside `inertia/**`, what no tool reports any more is a class that is imported as a value and only used as a type.
+
+#### Missing returns
+
+`typescript/consistent-return` is off. It reports correct code: switches that cover every case, React effects that return a cleanup on one path, and `return response.redirect()` as an early exit.
+
+Set `noImplicitReturns: true` in every `tsconfig.json` instead, including those of `packages/*` and a browser extension; `@adonisjs/tsconfig` does not set it. All four apps set it for their backend and `inertia/`. It does not report a function where one path returns `void`, such as a controller that returns a redirect on one path and forgets `return` before `inertia.render()` on another. `render()` returns a promise, so `typescript/no-floating-promises` reports that one.
+
+#### Lucid query callbacks
+
+With type-aware linting, `typescript/no-misused-promises` reports a callback that returns the query, because Lucid types it as returning nothing and a query builder is a thenable. The rule has no option to exempt a type, only one that ignores every callback argument, `forEach(async ...)` included. Mark the query with `void`:
+
+```ts
+query.preload('promo', (promo) => void promo.preload('store'))
+```
 
 ### Format (`@verful/tooling-configs/oxc/fmt`)
 
@@ -69,7 +83,7 @@ Only what one app needs, each with a one-line reason:
   git grep -l '@inject()' -- '*.ts' | xargs grep -nE '^import type |^import .*[{,] *type '
   ```
 
-Then run the app's tests. Also delete any `oxlint-disable` line for `typescript/consistent-type-imports`: with the rule off it is reported as unused.
+Then run the app's tests. Also delete any `oxlint-disable` line for `typescript/consistent-type-imports`: where the rule is off, it is reported as unused.
 
 ### Example: catalog-analyst (monorepo, app in `apps/web`)
 
@@ -148,4 +162,4 @@ Only the catalog-analyst row was re-run with the released preset; the other thre
 - Most findings are `curly`, which `oxlint --fix` rewrites.
 - What is left in catalog-analyst is mostly `unicorn/consistent-function-scoping` (84), `no-nested-ternary` (67), `unicorn/no-array-sort` (41) and `no-use-before-define` (38).
 - The import reorder happens because oxfmt's `internalPattern` takes prefixes. The apps' `'^@/.*'`-style patterns matched nothing, so their `@/` and `~/` imports were sorted among npm packages. Pass `sortImports: { internalPattern: [] }` to keep the old order.
-- Type-aware rules were measured once, in a catalog-analyst checkout with dependencies installed: about 65 findings beyond what the app reports today (`typescript/consistent-return`, `no-misused-promises`, `no-unnecessary-type-assertion`). The five `typescript/no-unsafe-*` rules reported more than 1,100 there and about 1,700 in gymapp, so they are opt-in: `typeAware: 'strict'`.
+- Type-aware rules were measured once, in a catalog-analyst checkout with dependencies installed: about 65 findings beyond what the app reports today (`no-misused-promises`, `no-unnecessary-type-assertion`, and `typescript/consistent-return`, which is off since 2.1.0). The five `typescript/no-unsafe-*` rules reported more than 1,100 there and about 1,700 in gymapp, so they are opt-in: `typeAware: 'strict'`.
