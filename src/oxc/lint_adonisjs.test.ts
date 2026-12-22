@@ -435,6 +435,38 @@ test('--fix keeps the imports that @inject() reads at runtime as value imports',
   }
 })
 
+test('--fix makes type-only imports type-only in inertia/** alone', () => {
+  const source = [
+    "import { useState } from 'react'",
+    '',
+    "import { User } from '~/types'",
+    '',
+    'export function useName(user: User) {',
+    '  return useState(user.name)',
+    '}',
+    '',
+  ].join('\n')
+  const fixed = source.replace('import { User }', 'import type { User }')
+
+  for (const [root, args] of [
+    ['', '{ adonisjs: true }'],
+    ['apps/web/', "{ adonisjs: { root: 'apps/web' } }"],
+  ] as const) {
+    const frontend = `${root}inertia/hooks/use_name.ts`
+    const backend = `${root}app/hooks/use_name.ts`
+    const elsewhere = 'packages/ui/inertia/use_name.ts'
+    const { files } = lintFixture(
+      { [frontend]: source, [backend]: source, [elsewhere]: source },
+      args,
+      ['--fix']
+    )
+
+    assert.equal(files[frontend], fixed)
+    assert.equal(files[backend], source)
+    assert.equal(files[elsewhere], source)
+  }
+})
+
 test('type-only imports are still enforced without adonisjs', () => {
   const file = 'src/label.ts'
   const source =
