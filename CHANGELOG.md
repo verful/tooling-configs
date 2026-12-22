@@ -1,3 +1,9 @@
+## [2.0.1](https://github.com/verful/tooling-configs/compare/v2.0.0...v2.0.1) (2026-12-22)
+
+### Bug Fixes
+
+* **oxlint:** keep [@inject](https://github.com/inject)() imports as value imports in AdonisJS apps ([05564b2](https://github.com/verful/tooling-configs/commit/05564b2379dcae41267b44e6be681fef5c4a1c5a)), references [oxc-project/oxc#28813](https://github.com/oxc-project/oxc/issues/28813)
+
 ## [2.0.0](https://github.com/verful/tooling-configs/compare/v1.6.0...v2.0.0) (2026-12-20)
 
 ### ⚠ BREAKING CHANGES
