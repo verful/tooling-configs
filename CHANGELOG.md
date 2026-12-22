@@ -1,3 +1,9 @@
+## [2.2.0](https://github.com/verful/tooling-configs/compare/v2.1.0...v2.2.0) (2026-12-22)
+
+### Features
+
+* **oxlint:** accept unawaited queries in Lucid relation callbacks ([9bc2e07](https://github.com/verful/tooling-configs/commit/9bc2e078ef3fdd6eac5083bdcc79e05786d459d2))
+
 ## [2.1.0](https://github.com/verful/tooling-configs/compare/v2.0.1...v2.1.0) (2026-12-22)
 
 ### Features
