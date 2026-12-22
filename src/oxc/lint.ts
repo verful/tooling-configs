@@ -143,6 +143,8 @@ function javascriptPreset() {
       'no-await-in-loop': 'off',
       // Shadowing a callback parameter, such as Lucid's nested `(query) => query.where(...)`, is idiomatic
       'no-shadow': 'off',
+      // Copying a record inside `map` keeps the original unchanged; the rule's advice, `Object.assign`, changes it in place
+      'oxc/no-map-spread': 'off',
     },
   })
 }
@@ -265,6 +267,8 @@ function typeAwarePreset(scope: true | 'strict') {
       'typescript/unbound-method': 'error',
       // Reports every narrowing assertion; the anti-slop type-escape rules accept one with a `// SAFETY:` line
       'typescript/no-unsafe-type-assertion': 'off',
+      // Reports exhaustive switches, effects that return a cleanup, and early `return response.redirect()` lines; TypeScript's `noImplicitReturns` covers forgotten returns
+      'typescript/consistent-return': 'off',
     },
   })
 }
