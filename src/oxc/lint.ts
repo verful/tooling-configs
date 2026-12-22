@@ -350,6 +350,14 @@ const LUCID_QUERY_BUILDERS = {
     'InsertQueryBuilderContract',
     'ModelQueryBuilderContract',
     'RawQueryBuilderContract',
+    // The builders `preload` passes to its callback
+    'RelationQueryBuilderContract',
+    'HasManyQueryBuilderContract',
+    'HasManyThroughQueryBuilderContract',
+    'ManyToManyQueryBuilderContract',
+    // The builders `whereHas` passes to its callback
+    'RelationSubQueryBuilderContract',
+    'ManyToManySubQueryBuilderContract',
   ],
 }
 

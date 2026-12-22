@@ -14,6 +14,9 @@ const LINT_MODULE = process.env['VERFUL_LINT_MODULE']
 
 const OXLINT = fileURLToPath(new URL('../../node_modules/oxlint/bin/oxlint', import.meta.url))
 
+/** Fixtures live outside the repository, so oxlint cannot find the type-aware linter by itself */
+const TSGOLINT = fileURLToPath(new URL('../../node_modules/.bin/tsgolint', import.meta.url))
+
 export interface Finding {
   rule: string
   severity: string
@@ -67,6 +70,7 @@ export function lintFixture(
     const run = spawnSync(process.execPath, [OXLINT, '--format', 'json', ...cliArgs], {
       cwd: root,
       encoding: 'utf8',
+      env: { ...process.env, OXLINT_TSGOLINT_PATH: TSGOLINT },
     })
     const output = `${run.stdout}\n${run.stderr}`
     const start = run.stdout.indexOf('{')

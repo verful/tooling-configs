@@ -314,6 +314,12 @@ test('type-aware linting allows unawaited Lucid query builders', () => {
             'InsertQueryBuilderContract',
             'ModelQueryBuilderContract',
             'RawQueryBuilderContract',
+            'RelationQueryBuilderContract',
+            'HasManyQueryBuilderContract',
+            'HasManyThroughQueryBuilderContract',
+            'ManyToManyQueryBuilderContract',
+            'RelationSubQueryBuilderContract',
+            'ManyToManySubQueryBuilderContract',
           ],
         },
       ],
@@ -322,6 +328,79 @@ test('type-aware linting allows unawaited Lucid query builders', () => {
 
   const plain = floatingPromises(verful({ adonisjs: true, typeAware: false, react: false }))
   assert.equal(plain, undefined)
+})
+
+/** The shape of Lucid's builders: each is a thenable, and the relation builders extend the model one */
+const LUCID_TYPES = [
+  'export interface ModelQueryBuilderContract<Result> extends Promise<Result[]> {',
+  '  where(column: string, value: number): this',
+  '  first(): Promise<Result | null>',
+  '}',
+  'export interface RelationQueryBuilderContract<R> extends ModelQueryBuilderContract<R> {}',
+  'export interface HasManyQueryBuilderContract<R> extends RelationQueryBuilderContract<R> {}',
+  'export interface HasManyThroughQueryBuilderContract<R> extends RelationQueryBuilderContract<R> {}',
+  'export interface ManyToManyQueryBuilderContract<R> extends RelationQueryBuilderContract<R> {}',
+  'export interface RelationSubQueryBuilderContract<R> extends ModelQueryBuilderContract<R> {}',
+  'export interface ManyToManySubQueryBuilderContract<R> extends RelationSubQueryBuilderContract<R> {}',
+  'export interface UnlistedBuilderContract<R> extends ModelQueryBuilderContract<R> {}',
+  '',
+].join('\n')
+
+/** A service that runs `statement` inside a callback that receives `builder` */
+function relationCallback(builder: string, statement: string) {
+  return [
+    `import type { ${builder} } from '@adonisjs/lucid/types'`,
+    '',
+    'declare function notify(): Promise<void>',
+    `declare function relation(callback: (query: ${builder}<number>) => void): void`,
+    '',
+    'relation((query) => {',
+    `  ${statement}`,
+    '})',
+    '',
+    'export const send = notify',
+    '',
+  ].join('\n')
+}
+
+test('a relation callback may leave its Lucid query unawaited, and nothing else', () => {
+  const query = "query.where('id', 1)"
+  const preload = 'RelationQueryBuilderContract'
+  const cases = [
+    { builder: preload, statement: query, reported: [] },
+    { builder: 'HasManyQueryBuilderContract', statement: query, reported: [] },
+    { builder: 'HasManyThroughQueryBuilderContract', statement: query, reported: [] },
+    { builder: 'ManyToManyQueryBuilderContract', statement: query, reported: [] },
+    { builder: 'RelationSubQueryBuilderContract', statement: query, reported: [] },
+    { builder: 'ManyToManySubQueryBuilderContract', statement: query, reported: [] },
+    { builder: 'UnlistedBuilderContract', statement: query, reported: ['error'] },
+    { builder: preload, statement: 'Promise.resolve(1)', reported: ['error'] },
+    { builder: preload, statement: 'notify()', reported: ['error'] },
+    { builder: preload, statement: 'query.first()', reported: ['error'] },
+  ].map((entry, index) => ({ ...entry, file: `app/services/case_${index}.ts` }))
+
+  const result = lintFixture(
+    {
+      'package.json': ADONISJS_PACKAGE,
+      'tsconfig.json':
+        '{ "compilerOptions": { "strict": true, "module": "NodeNext", "target": "ESNext", "types": [] } }',
+      'node_modules/@adonisjs/lucid/package.json':
+        '{ "name": "@adonisjs/lucid", "type": "module", "exports": { "./types": { "types": "./types.d.ts" } } }',
+      'node_modules/@adonisjs/lucid/types.d.ts': LUCID_TYPES,
+      ...Object.fromEntries(
+        cases.map(({ file, builder, statement }) => [file, relationCallback(builder, statement)])
+      ),
+    },
+    '{ adonisjs: true, react: false, typeAware: true }'
+  )
+
+  for (const { file, builder, statement, reported } of cases) {
+    assert.deepEqual(
+      severities(result, 'typescript/no-floating-promises', file),
+      reported,
+      `${builder}: ${statement}\n${result.output}`
+    )
+  }
 })
 
 test('restrict() leaves out a rule it has no entries for', () => {
