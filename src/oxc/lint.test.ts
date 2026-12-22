@@ -141,3 +141,21 @@ test('adonisjs: false turns the AdonisJS rules off', () => {
   assert.deepEqual(rulesIn(lintFixture(files), controller), ['eslint/no-restricted-imports'])
   assert.deepEqual(rulesIn(lintFixture(files, '{ adonisjs: false }'), controller), [])
 })
+
+test('copying a record inside map is allowed', () => {
+  const result = lintFixture({
+    [FILE]:
+      'export const reset = (rows: { count: number }[]) => rows.map((row) => ({ ...row, count: 0 }))\n',
+  })
+
+  assert.deepEqual(severities(result, 'oxc/no-map-spread', FILE), [])
+})
+
+test('type-aware linting leaves missing returns to noImplicitReturns', () => {
+  const config = verful({ adonisjs: false, react: false, typeAware: true })
+  const entries = (config.extends ?? []).flatMap(
+    (preset) => preset.rules?.['typescript/consistent-return'] ?? []
+  )
+
+  assert.deepEqual(entries, ['off'])
+})

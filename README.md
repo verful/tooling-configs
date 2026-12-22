@@ -134,7 +134,7 @@ export default defineConfig({
 | `tests/browser/**`                                                         | `baseline/visit-by-route`: browser tests navigate with `visit(route(...))`, never `page.goto()`                                                        |
 | `tests/frontend/**`                                                        | No fixed sleeps, no `@japa/*` (Vitest specs) and no `#` imports                                                                                        |
 
-`typescript/consistent-type-imports` is off in AdonisJS apps: its fix makes the imports `@inject()` reads at runtime type-only. Set `verbatimModuleSyntax: true` in the app's `tsconfig.json` instead ([details](docs/adopting.md#type-imports)).
+`typescript/consistent-type-imports` is off in AdonisJS apps, except in `inertia/**`: its fix makes the imports `@inject()` reads at runtime type-only. Set `verbatimModuleSyntax: true` in the app's `tsconfig.json` instead ([details](docs/adopting.md#type-imports)), and `noImplicitReturns: true`, since `typescript/consistent-return` is off too ([details](docs/adopting.md#missing-returns)).
 
 With type aware rules on, `typescript/no-floating-promises` accepts unawaited Lucid query builders, which are thenables. The generated `.adonisjs/` folder and Lucid's `database/schema.ts` are ignored.
 

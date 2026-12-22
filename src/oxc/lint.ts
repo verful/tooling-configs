@@ -143,6 +143,8 @@ function javascriptPreset() {
       'no-await-in-loop': 'off',
       // Shadowing a callback parameter, such as Lucid's nested `(query) => query.where(...)`, is idiomatic
       'no-shadow': 'off',
+      // Copying a record inside `map` keeps the original unchanged; the rule's advice, `Object.assign`, changes it in place
+      'oxc/no-map-spread': 'off',
     },
   })
 }
@@ -198,13 +200,17 @@ function unicornPreset() {
   })
 }
 
+const TYPE_IMPORTS: NonNullable<OxlintConfig['rules']> = {
+  'typescript/consistent-type-imports': [
+    'error',
+    { prefer: 'type-imports', disallowTypeAnnotations: false },
+  ],
+}
+
 function typescriptPreset() {
   return defineConfig({
     rules: {
-      'typescript/consistent-type-imports': [
-        'error',
-        { prefer: 'type-imports', disallowTypeAnnotations: false },
-      ],
+      ...TYPE_IMPORTS,
       'no-use-before-define': ['error', { functions: false, classes: false, variables: true }],
       'typescript/ban-ts-comment': ['error', { 'ts-ignore': 'allow-with-description' }],
       'typescript/prefer-ts-expect-error': 'error',
@@ -265,6 +271,8 @@ function typeAwarePreset(scope: true | 'strict') {
       'typescript/unbound-method': 'error',
       // Reports every narrowing assertion; the anti-slop type-escape rules accept one with a `// SAFETY:` line
       'typescript/no-unsafe-type-assertion': 'off',
+      // Reports exhaustive switches, effects that return a cleanup, and early `return response.redirect()` lines; TypeScript's `noImplicitReturns` covers forgotten returns
+      'typescript/consistent-return': 'off',
     },
   })
 }
@@ -379,6 +387,8 @@ function adonisjsPreset(root: string, typeAware: boolean) {
       rules: {
         'verful-adonisjs/prefer-link-route': 'error',
         'baseline/format-in-lib': 'error',
+        // Off for the rest of the repository; nothing is injected in the frontend
+        ...TYPE_IMPORTS,
         ...restrict(sets.frontend),
       },
     },
@@ -423,7 +433,7 @@ function adonisjsPreset(root: string, typeAware: boolean) {
       'baseline/snake-case-path': 'error',
       // `baseline/snake-case-path` checks folders too, so a file is not reported twice
       'unicorn/filename-case': 'off',
-      // Its fix makes the imports `@inject()` reads at runtime type-only, which breaks injection; back on once oxlint skips decorator metadata (oxc-project/oxc#28813)
+      // Its fix makes the imports `@inject()` reads at runtime type-only, which breaks injection; on in `inertia/**`, and back on everywhere once oxlint skips decorator metadata (oxc-project/oxc#28813)
       'typescript/consistent-type-imports': 'off',
       ...(typeAware
         ? {
